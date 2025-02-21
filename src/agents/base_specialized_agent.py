@@ -75,11 +75,11 @@ class BaseSpecializedAgent(BaseAgent, SpecializedAgent):
 
 # Add any additional helper methods or attributes as needed
 from typing import List, Dict, Optional
-from smolagents_interfaces import BaseAgent, SpecializedAgent, Tool, Model, ActionStep, Memory
+from smolagents_interfaces import BaseAgent, Tool, Model, ActionStep, Memory
 
 class BaseSpecializedAgent(BaseAgent):
     """
-    A base class for specialized agents that implements BaseAgent and SpecializedAgent interfaces.
+    A base class for specialized agents that implements BaseAgent interface.
     """
 
     def __init__(self, tools: List[Tool], model: Model, name: str, description: str):
