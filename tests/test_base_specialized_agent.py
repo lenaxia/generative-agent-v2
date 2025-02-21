@@ -1,6 +1,6 @@
 import unittest
 from unittest.mock import MagicMock
-from src.base_specialized_agent import BaseSpecializedAgent
+from src.agents.base_specialized_agent import BaseSpecializedAgent
 
 class TestBaseSpecializedAgent(unittest.TestCase):
     def setUp(self):
