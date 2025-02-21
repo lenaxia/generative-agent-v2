@@ -20,8 +20,8 @@ class TestBaseSpecializedAgent(unittest.TestCase):
         self.assertEqual(self.agent.model, self.mock_model)
 
     def test_run(self):
-        result = self.agent.run("Test task")
-        self.assertEqual(result, "Performed specialized task: Test task")
+        with self.assertRaises(NotImplementedError):
+            self.agent.run("Test task")
 
     def test_step(self):
         mock_step = MagicMock()
@@ -33,8 +33,8 @@ class TestBaseSpecializedAgent(unittest.TestCase):
         self.assertEqual(messages, [])
 
     def test_perform_specialized_task(self):
-        result = self.agent.perform_specialized_task("Specialized task")
-        self.assertEqual(result, "Performed specialized task: Specialized task")
+        with self.assertRaises(NotImplementedError):
+            self.agent.perform_specialized_task("Specialized task")
 
 if __name__ == '__main__':
     unittest.main()
