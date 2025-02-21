@@ -5,9 +5,9 @@
    - Set up a virtual environment
    - Install smolagents and its dependencies
 
-2. Implement the base agents
-   - Create a BaseSpecializedAgent class that inherits from BaseAgent and SpecializedAgent
-   - Implement the required methods: __init__, run, step, write_memory_to_messages, and perform_specialized_task
+2. Implement the base agents ✅
+   - Create a BaseSpecializedAgent class that inherits from BaseAgent and SpecializedAgent ✅
+   - Implement the required methods: __init__, run, step, write_memory_to_messages, and perform_specialized_task ✅
 
 3. Implement the supervisor agent
    - Create a SupervisorAgentImpl class that inherits from SupervisorAgent
