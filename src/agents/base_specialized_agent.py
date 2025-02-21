@@ -77,9 +77,9 @@ class BaseSpecializedAgent(BaseAgent, SpecializedAgent):
 from typing import List, Dict, Optional
 from smolagents_interfaces import BaseAgent, SpecializedAgent, Tool, Model, ActionStep, Memory
 
-class BaseSpecializedAgent(BaseAgent, SpecializedAgent):
+class BaseSpecializedAgent(BaseAgent):
     """
-    A base class for specialized agents that combines functionality from BaseAgent and SpecializedAgent.
+    A base class for specialized agents that implements BaseAgent and SpecializedAgent interfaces.
     """
 
     def __init__(self, tools: List[Tool], model: Model, name: str, description: str):
