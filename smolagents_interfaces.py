@@ -1,5 +1,8 @@
-from typing import List, Dict, Union, Any, Callable, Optional
+from typing import List, Dict, Union, Any, Callable, Optional, TYPE_CHECKING
 from abc import ABC, abstractmethod
+
+if TYPE_CHECKING:
+    from .memory import ActionStep, SystemPromptStep, TaskStep, PlanningStep
 
 class BaseAgent(ABC):
     @abstractmethod
