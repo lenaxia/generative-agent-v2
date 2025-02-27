@@ -10,7 +10,7 @@ This is a command-line interface for interacting with a multi-agent system built
 pip install -r requirements.txt
 ```
 
-2. Make sure you have an API key for the model provider (e.g., Hugging Face API token).
+2. Make sure you have an API key for the model provider or AWS credentials for Bedrock.
 
 ## Usage
 
@@ -22,9 +22,17 @@ python multi_agent_cli.py [options]
 
 ### Options
 
-- `--model MODEL`: Specify the model ID to use (default: "meta-llama/Llama-3.1-8B-Instruct")
-- `--api-key API_KEY`: API key for the model provider (can also be set via HF_API_TOKEN environment variable)
+- `--model MODEL`: Specify the model ID to use (default: "gpt-3.5-turbo" or Bedrock model if AWS credentials are available)
+- `--api-key API_KEY`: API key for the model provider
 - `--verbose`: Enable verbose output
+
+### Environment Variables
+
+The CLI supports the following environment variables:
+
+- `OPENAI_API_KEY`: API key for OpenAI models
+- `ANTHROPIC_API_KEY`: API key for Anthropic models
+- `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_REGION`: Credentials for AWS Bedrock (default region: us-east-1)
 
 ### Example Commands
 

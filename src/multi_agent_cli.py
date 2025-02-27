@@ -39,8 +39,18 @@ def calculator(expression: str) -> str:
     """
     try:
         # Using eval with restricted globals for safety
-        result = eval(expression, {"__builtins__": {}}, {"abs": abs, "max": max, "min": min, 
-                                                        "pow": pow, "round": round, "sum": sum})
+        # Only allow specific mathematical functions
+        allowed_names = {
+            "abs": abs, "max": max, "min": min, "pow": pow, 
+            "round": round, "sum": sum, "divmod": divmod,
+            "float": float, "int": int, "sorted": sorted
+        }
+        
+        # Check for potentially dangerous operations
+        if any(op in expression for op in ["__", "import", "eval", "exec", "compile", "open"]):
+            return "Error: Potentially unsafe operation detected"
+            
+        result = eval(expression, {"__builtins__": {}}, allowed_names)
         return f"Result: {result}"
     except Exception as e:
         return f"Error evaluating expression: {str(e)}"
@@ -54,6 +64,13 @@ def file_reader(file_path: str) -> str:
         file_path: Path to the file to read.
     """
     try:
+        # Basic path sanitization
+        file_path = os.path.normpath(file_path)
+        
+        # Prevent directory traversal attacks
+        if ".." in file_path:
+            return "Error: Path cannot contain '..' for security reasons"
+            
         with open(file_path, 'r') as file:
             content = file.read()
         return f"File content:\n{content}"
@@ -70,6 +87,13 @@ def file_writer(file_path: str, content: str) -> str:
         content: Content to write to the file.
     """
     try:
+        # Basic path sanitization
+        file_path = os.path.normpath(file_path)
+        
+        # Prevent directory traversal attacks
+        if ".." in file_path:
+            return "Error: Path cannot contain '..' for security reasons"
+            
         with open(file_path, 'w') as file:
             file.write(content)
         return f"Successfully wrote to {file_path}"
@@ -101,15 +125,17 @@ def current_time() -> str:
     return f"Current time: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}"
 
 @tool
-def summarize_text(text: str) -> str:
+def summarize_text(text: str, max_length: int = 200) -> str:
     """
-    Placeholder for text summarization.
-    In a real implementation, this would use an actual summarization model.
+    Summarizes text using the same LLM as the agent.
     
     Args:
         text: The text to summarize.
+        max_length: Maximum length of the summary in words.
     """
-    return f"Text to summarize (would use a real model in production): {text[:100]}..."
+    # This will be implemented in the MultiAgentSystem class
+    # to use the same LLM instance
+    return "This is a placeholder. The actual implementation uses the agent's LLM."
 
 class MultiAgentSystem:
     def __init__(self, model_id: str = None, api_key: str = None, verbose: bool = False):
@@ -125,9 +151,28 @@ class MultiAgentSystem:
         
         # Set up the model
         model_kwargs = {}
+        
+        # Handle different provider credentials
         if api_key:
             model_kwargs["api_key"] = api_key
+        
+        # Check for AWS credentials
+        aws_access_key = os.environ.get("AWS_ACCESS_KEY_ID")
+        aws_secret_key = os.environ.get("AWS_SECRET_ACCESS_KEY")
+        aws_region = os.environ.get("AWS_REGION", "us-east-1")
+        
+        if aws_access_key and aws_secret_key:
+            # Configure for AWS Bedrock
+            os.environ["LITELLM_AWS_ACCESS_KEY_ID"] = aws_access_key
+            os.environ["LITELLM_AWS_SECRET_ACCESS_KEY"] = aws_secret_key
+            os.environ["LITELLM_AWS_REGION_NAME"] = aws_region
             
+            # If no model specified, use a Bedrock model
+            if not model_id:
+                model_id = "anthropic.claude-3-sonnet-20240229-v1:0"
+                print(f"Using AWS Bedrock with model: {model_id}")
+            
+        # Set model ID
         if model_id:
             model_kwargs["model_id"] = model_id
         else:
@@ -190,6 +235,29 @@ class MultiAgentSystem:
             max_steps=2
         )
         
+        # Create a proper summarize_text tool that uses our LLM
+        def summarize_with_llm(text: str, max_length: int = 200) -> str:
+            """
+            Summarizes text using the LLM.
+            
+            Args:
+                text: The text to summarize.
+                max_length: Maximum length of the summary in words.
+            """
+            try:
+                prompt = [
+                    {"role": "system", "content": f"You are a text summarization assistant. Summarize the following text in a concise way, using no more than {max_length} words. Maintain the key points and main ideas."},
+                    {"role": "user", "content": text}
+                ]
+                
+                summary = self.model(prompt)
+                return f"Summary:\n{summary}"
+            except Exception as e:
+                return f"Error summarizing text: {str(e)}"
+        
+        # Replace the placeholder with the actual implementation
+        summarize_text.forward = summarize_with_llm
+        
         # Text Processing Agent - handles text summarization and analysis
         self.text_agent = CodeAgent(
             tools=[summarize_text],
@@ -242,7 +310,7 @@ class MultiAgentSystem:
 def main():
     """Main function to run the multi-agent CLI."""
     parser = argparse.ArgumentParser(description="Multi-Agent CLI System")
-    parser.add_argument("--model", type=str, help="Model ID to use (e.g., gpt-4, claude-3-opus-20240229)")
+    parser.add_argument("--model", type=str, help="Model ID to use (e.g., gpt-4, claude-3-opus-20240229, anthropic.claude-3-sonnet-20240229-v1:0)")
     parser.add_argument("--api-key", type=str, help="API key for the model provider")
     parser.add_argument("--verbose", action="store_true", help="Enable verbose output")
     args = parser.parse_args()
@@ -250,8 +318,16 @@ def main():
     # Check for API key in environment if not provided
     api_key = args.api_key or os.environ.get("OPENAI_API_KEY") or os.environ.get("ANTHROPIC_API_KEY")
     
-    if not api_key:
-        print("Warning: No API key provided. Please set OPENAI_API_KEY or ANTHROPIC_API_KEY environment variable or use --api-key.")
+    # Check for AWS credentials
+    aws_creds = os.environ.get("AWS_ACCESS_KEY_ID") and os.environ.get("AWS_SECRET_ACCESS_KEY")
+    
+    if not api_key and not aws_creds:
+        print("Warning: No API key or AWS credentials provided.")
+        print("Please set one of the following:")
+        print("- OPENAI_API_KEY environment variable")
+        print("- ANTHROPIC_API_KEY environment variable")
+        print("- AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY for AWS Bedrock")
+        print("- Or use --api-key option")
     
     print("Initializing Multi-Agent System...")
     system = MultiAgentSystem(model_id=args.model, api_key=api_key, verbose=args.verbose)
