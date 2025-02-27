@@ -125,12 +125,14 @@ def current_time() -> str:
     return f"Current time: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}"
 
 @tool
-def get_user_input(prompt: str) -> str:
+def get_user_input(prompt: str = None, task: str = None, agent: str = None) -> str:
     """
     Gets input from the user with the given prompt.
     
     Args:
         prompt: The prompt to display to the user.
+        task: Alternative way to specify the prompt/task.
+        agent: Optional name of the agent requesting input.
     """
     # This will be replaced with the actual implementation in MultiAgentSystem
     return "This is a placeholder. The actual implementation will get user input."
@@ -259,9 +261,17 @@ class MultiAgentSystem:
         """Create the specialized agents with their specific tools."""
         
         # Create the user input tool with our implementation
-        def user_input_impl(prompt: str) -> str:
+        def user_input_impl(prompt=None, task=None, agent=None):
             """Implementation of the user input tool."""
-            print(f"\n[Agent is requesting input] {prompt}")
+            # Use task if prompt is not provided
+            display_prompt = prompt if prompt is not None else task
+            if display_prompt is None:
+                display_prompt = "Please provide input"
+                
+            # Add agent name if provided
+            agent_info = f" [{agent}]" if agent else ""
+            
+            print(f"\n[Agent{agent_info} is requesting input] {display_prompt}")
             user_response = input("Your response: ")
             return f"User response: {user_response}"
             
