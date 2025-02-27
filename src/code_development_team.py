@@ -5,6 +5,7 @@ Code Development Team using SmolaGents
 This script creates a team of specialized agents for collaborative code development:
 - Product Manager: Defines requirements and coordinates the team
 - Architect: Designs the overall structure and approach
+- Designer: Creates detailed design documents and interface specifications
 - Coder: Implements the actual code
 - Test Writer: Creates tests for the code
 - Reviewer: Reviews the code for quality and issues
@@ -48,6 +49,11 @@ def save_code(filename: str, code: str) -> str:
         code: Code content to save
     """
     try:
+        # Create directories if they don't exist
+        directory = os.path.dirname(filename)
+        if directory and not os.path.exists(directory):
+            os.makedirs(directory)
+            
         with open(filename, 'w') as file:
             file.write(code)
         return f"Successfully saved code to {filename}"
@@ -208,6 +214,30 @@ def execute_code(code_file: str, args: str = "") -> str:
     except Exception as e:
         return f"Error executing code: {str(e)}"
 
+@tool
+def create_diagram(diagram_name: str, diagram_code: str) -> str:
+    """
+    Creates a diagram using PlantUML or Mermaid syntax and saves it.
+    
+    Args:
+        diagram_name: Name of the diagram file to save (without extension)
+        diagram_code: PlantUML or Mermaid code for the diagram
+    """
+    try:
+        # Determine if it's PlantUML or Mermaid based on content
+        is_plantuml = "@startuml" in diagram_code or "@startmindmap" in diagram_code
+        
+        # Save the diagram code
+        extension = "puml" if is_plantuml else "mmd"
+        filename = f"{diagram_name}.{extension}"
+        
+        with open(filename, 'w') as file:
+            file.write(diagram_code)
+            
+        return f"Diagram code saved to {filename}. You can render this using PlantUML or Mermaid tools."
+    except Exception as e:
+        return f"Error creating diagram: {str(e)}"
+
 class CodeDevelopmentTeam:
     def __init__(self, model_id: str = None, api_key: str = None, verbose: bool = False):
         """
@@ -292,13 +322,24 @@ class CodeDevelopmentTeam:
         
         # Architect - designs the overall structure and approach
         self.architect = CodeAgent(
-            tools=common_tools + [save_code],
+            tools=common_tools + [save_code, create_diagram],
             model=self.model,
             name="architect",
-            description="Designs the overall code structure and technical approach.",
+            description="Designs the high-level architecture, system components, and their interactions.",
             verbosity_level=2 if self.verbose else 1,
             max_steps=5,
             additional_authorized_imports=common_imports + ["inspect"]
+        )
+        
+        # Designer - creates detailed design documents
+        self.designer = CodeAgent(
+            tools=common_tools + [save_code, create_diagram],
+            model=self.model,
+            name="designer",
+            description="Creates detailed design documents, interface specifications, and data structure definitions.",
+            verbosity_level=2 if self.verbose else 1,
+            max_steps=5,
+            additional_authorized_imports=common_imports + ["inspect", "typing"]
         )
         
         # Coder - implements the actual code
@@ -306,7 +347,7 @@ class CodeDevelopmentTeam:
             tools=common_tools + [save_code, execute_code],
             model=self.model,
             name="coder",
-            description="Implements the code based on the architect's design.",
+            description="Implements the code based on the architect's design and designer's specifications.",
             verbosity_level=2 if self.verbose else 1,
             max_steps=8,
             additional_authorized_imports=common_imports + ["inspect", "typing", "collections", "itertools"]
@@ -349,6 +390,7 @@ class CodeDevelopmentTeam:
         self.team_agents = [
             self.product_manager,
             self.architect,
+            self.designer,
             self.coder,
             self.test_writer,
             self.reviewer,
@@ -371,7 +413,7 @@ class CodeDevelopmentTeam:
         # Initialize the workspace
         self.workspace = {
             "requirement": requirement,
-            "design_doc": "",
+            "design_docs": {},
             "code_files": {},
             "test_files": {},
             "review_comments": [],
@@ -389,102 +431,164 @@ class CodeDevelopmentTeam:
             self.workspace["refined_requirements"] = pm_result
             print(f"\nRefined Requirements:\n{pm_result}\n")
             
-            # Step 2: Architect creates design
-            print("\n--- Step 2: Architect creating design ---")
+            # Step 2: Architect creates high-level design
+            print("\n--- Step 2: Architect creating high-level design ---")
             arch_result = self.architect.run(
                 f"You are the Architect. Based on these requirements:\n\n{self.workspace['refined_requirements']}\n\n"
-                "Create a technical design document that includes:\n"
-                "1. Overall architecture\n"
+                "Create a high-level design document that includes:\n"
+                "1. Overall system architecture\n"
                 "2. Key components and their interactions\n"
-                "3. Data structures\n"
-                "4. API definitions (if applicable)\n"
-                "5. File structure\n\n"
-                "Save your design as 'design_doc.md' using the save_code tool."
+                "3. Technology stack recommendations\n"
+                "4. System constraints and considerations\n"
+                "5. High-level data flow\n\n"
+                "Save your design as 'docs/high_level_design.md' using the save_code tool.\n\n"
+                "Also create an architecture diagram using the create_diagram tool. Use PlantUML or Mermaid syntax."
             )
-            self.workspace["design_doc"] = arch_result
-            print(f"\nArchitecture Design Complete\n")
             
-            # Step 3: Coder implements the code
-            print("\n--- Step 3: Coder implementing code ---")
+            # Update workspace with high-level design
+            if os.path.exists('docs/high_level_design.md'):
+                with open('docs/high_level_design.md', 'r') as f:
+                    self.workspace["design_docs"]["high_level_design"] = f.read()
+            
+            print(f"\nHigh-Level Architecture Design Complete\n")
+            
+            # Step 3: Designer creates detailed design documents
+            print("\n--- Step 3: Designer creating detailed design documents ---")
+            designer_result = self.designer.run(
+                f"You are the Designer. Based on the requirements and high-level design:\n\n"
+                f"Requirements: {self.workspace['refined_requirements']}\n\n"
+                f"High-Level Design: {self.workspace['design_docs'].get('high_level_design', 'Not available')}\n\n"
+                "Create the following detailed design documents:\n"
+                "1. Low-level design document with detailed component specifications (save as 'docs/low_level_design.md')\n"
+                "2. Interface definitions with clear method signatures and parameters (save as 'docs/interface_definitions.md')\n"
+                "3. Data structure definitions with types and relationships (save as 'docs/data_structures.md')\n"
+                "4. Component interaction diagrams using the create_diagram tool\n\n"
+                "For each component identified in the high-level design, create a separate component design document\n"
+                "in the format 'docs/components/component_name.md'.\n\n"
+                "Make sure all interfaces are explicitly defined with proper typing information."
+            )
+            
+            # Update workspace with detailed design documents
+            design_docs = {}
+            if os.path.exists('docs'):
+                for root, dirs, files in os.walk('docs'):
+                    for file in files:
+                        if file.endswith('.md'):
+                            file_path = os.path.join(root, file)
+                            with open(file_path, 'r') as f:
+                                relative_path = os.path.relpath(file_path, 'docs')
+                                design_docs[relative_path] = f.read()
+            
+            self.workspace["design_docs"].update(design_docs)
+            print(f"\nDetailed Design Documents Complete\n")
+            
+            # Step 4: Coder implements the code
+            print("\n--- Step 4: Coder implementing code ---")
             coder_result = self.coder.run(
                 f"You are the Coder. Implement the code based on:\n\n"
                 f"Requirements: {self.workspace['refined_requirements']}\n\n"
-                f"Design: {self.workspace['design_doc']}\n\n"
-                "Save each file using the save_code tool. Focus on clean, efficient, and well-documented code."
+                f"Design Documents: The following design documents are available:\n"
+                f"{', '.join(self.workspace['design_docs'].keys())}\n\n"
+                "Read these documents using the read_code tool before implementation.\n\n"
+                "Save each file using the save_code tool. Focus on clean, efficient, and well-documented code.\n"
+                "Follow the interface definitions exactly as specified in the design documents."
             )
             
             # Update workspace with code files (read from disk)
-            code_files = [f for f in os.listdir('.') if f.endswith('.py') and not f.startswith('test_')]
-            for file in code_files:
-                with open(file, 'r') as f:
-                    self.workspace["code_files"][file] = f.read()
+            code_files = {}
+            for root, dirs, files in os.walk('.'):
+                if 'docs' in root or '.git' in root:  # Skip docs and git directories
+                    continue
+                for file in files:
+                    if file.endswith('.py') and not file.startswith('test_'):
+                        file_path = os.path.join(root, file)
+                        with open(file_path, 'r') as f:
+                            relative_path = os.path.relpath(file_path, '.')
+                            code_files[relative_path] = f.read()
             
+            self.workspace["code_files"] = code_files
             print(f"\nCode Implementation Complete\n")
             
-            # Step 4: Test Writer creates tests
-            print("\n--- Step 4: Test Writer creating tests ---")
+            # Step 5: Test Writer creates tests
+            print("\n--- Step 5: Test Writer creating tests ---")
             test_result = self.test_writer.run(
                 f"You are the Test Writer. Create comprehensive tests for the code based on:\n\n"
                 f"Requirements: {self.workspace['refined_requirements']}\n\n"
-                f"Design: {self.workspace['design_doc']}\n\n"
+                f"Design Documents: The following design documents are available:\n"
+                f"{', '.join(self.workspace['design_docs'].keys())}\n\n"
                 f"Code Files: {list(self.workspace['code_files'].keys())}\n\n"
-                "Save each test file using the save_code tool. Use unittest or pytest framework."
-                "Make sure test file names start with 'test_'."
+                "Read these documents and code files using the read_code tool before creating tests.\n\n"
+                "Save each test file using the save_code tool. Use unittest or pytest framework.\n"
+                "Make sure test file names start with 'test_'.\n"
+                "Ensure you test all interfaces defined in the interface definitions document."
             )
             
             # Update workspace with test files (read from disk)
-            test_files = [f for f in os.listdir('.') if f.startswith('test_') and f.endswith('.py')]
-            for file in test_files:
-                with open(file, 'r') as f:
-                    self.workspace["test_files"][file] = f.read()
+            test_files = {}
+            for root, dirs, files in os.walk('.'):
+                if 'docs' in root or '.git' in root:  # Skip docs and git directories
+                    continue
+                for file in files:
+                    if file.startswith('test_') and file.endswith('.py'):
+                        file_path = os.path.join(root, file)
+                        with open(file_path, 'r') as f:
+                            relative_path = os.path.relpath(file_path, '.')
+                            test_files[relative_path] = f.read()
             
+            self.workspace["test_files"] = test_files
             print(f"\nTest Creation Complete\n")
             
-            # Step 5: Reviewer reviews the code
-            print("\n--- Step 5: Reviewer reviewing code ---")
+            # Step 6: Reviewer reviews the code
+            print("\n--- Step 6: Reviewer reviewing code ---")
             review_result = self.reviewer.run(
                 f"You are the Code Reviewer. Review the code and tests based on:\n\n"
                 f"Requirements: {self.workspace['refined_requirements']}\n\n"
-                f"Design: {self.workspace['design_doc']}\n\n"
+                f"Design Documents: The following design documents are available:\n"
+                f"{', '.join(self.workspace['design_docs'].keys())}\n\n"
                 f"Code Files: {list(self.workspace['code_files'].keys())}\n\n"
                 f"Test Files: {list(self.workspace['test_files'].keys())}\n\n"
+                "Read these documents, code files, and test files using the read_code tool before reviewing.\n\n"
                 "Provide detailed feedback on:\n"
                 "1. Code quality and readability\n"
                 "2. Potential bugs or issues\n"
                 "3. Performance concerns\n"
                 "4. Test coverage\n"
                 "5. Adherence to requirements and design\n"
+                "6. Conformance to interface definitions\n"
                 "Run tests if needed to verify functionality."
             )
             self.workspace["review_comments"] = review_result
             print(f"\nCode Review Complete\n")
             
-            # Step 6: Iterate on feedback if needed
+            # Step 7: Iterate on feedback if needed
             if "issues" in review_result.lower() or "concerns" in review_result.lower():
-                print("\n--- Step 6: Coder addressing review feedback ---")
+                print("\n--- Step 7: Coder addressing review feedback ---")
                 coder_update = self.coder.run(
                     f"You are the Coder. Address the review feedback:\n\n"
                     f"Review Comments: {self.workspace['review_comments']}\n\n"
-                    "Update the code files as needed and save them using the save_code tool."
+                    "Update the code files as needed and save them using the save_code tool.\n"
+                    "Make sure your changes still conform to the interface definitions in the design documents."
                 )
                 
                 # Update workspace with revised code files
-                for file in self.workspace["code_files"].keys():
-                    if os.path.exists(file):
-                        with open(file, 'r') as f:
-                            self.workspace["code_files"][file] = f.read()
+                for file_path in self.workspace["code_files"].keys():
+                    if os.path.exists(file_path):
+                        with open(file_path, 'r') as f:
+                            self.workspace["code_files"][file_path] = f.read()
                 
                 print(f"\nCode Updates Complete\n")
             
-            # Step 7: Approver makes final decision
-            print("\n--- Step 7: Approver making final decision ---")
+            # Step 8: Approver makes final decision
+            print("\n--- Step 8: Approver making final decision ---")
             approval_result = self.approver.run(
                 f"You are the Approver. Make a final decision on the code based on:\n\n"
                 f"Requirements: {self.workspace['refined_requirements']}\n\n"
-                f"Design: {self.workspace['design_doc']}\n\n"
+                f"Design Documents: The following design documents are available:\n"
+                f"{', '.join(self.workspace['design_docs'].keys())}\n\n"
                 f"Code Files: {list(self.workspace['code_files'].keys())}\n\n"
                 f"Test Files: {list(self.workspace['test_files'].keys())}\n\n"
                 f"Review Comments: {self.workspace['review_comments']}\n\n"
+                "Read these documents, code files, and test files using the read_code tool if needed.\n\n"
                 "Decide whether to:\n"
                 "1. Approve the code as-is\n"
                 "2. Approve with minor comments\n"
@@ -545,6 +649,11 @@ def main():
                 
                 print("\n=== Code Development Complete ===")
                 print(f"\nApproval Status: {result.get('approval_status', 'Unknown')}")
+                
+                print("\nDesign documents created:")
+                for filename in result.get("design_docs", {}).keys():
+                    print(f"- docs/{filename}")
+                
                 print("\nCode files created:")
                 for filename in result.get("code_files", {}).keys():
                     print(f"- {filename}")
