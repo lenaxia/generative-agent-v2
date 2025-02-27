@@ -20,7 +20,10 @@ from team.tools import (
     request_clarification, estimate_token_count, save_code, 
     save_code_part, patch_file, edit_file_section, run_tests,
     execute_code, create_diagram, create_component_file,
-    write_design_document, write_design_document_part
+    write_design_document, write_design_document_part,
+    get_development_guide, get_code_template, get_response_template,
+    review_code_before_saving, visualize_project_structure,
+    initialize_project_structure
 )
 
 logger = logging.getLogger("code_development_team.orchestrator")
@@ -164,6 +167,9 @@ class CodeDevelopmentTeam:
         
         # Set the current workspace directory in environment variable
         os.environ["CURRENT_WORKSPACE_DIR"] = workspace_dir
+        
+        # Initialize the project structure
+        initialize_project_structure()
         
         return workspace_dir
         
@@ -368,6 +374,7 @@ class CodeDevelopmentTeam:
                 "1. Read the design documents using read_code or read_file_section\n"
                 "2. Implement the code according to the design specifications\n"
                 "3. Create comprehensive tests for your implementation\n\n"
+                "IMPORTANT: DO NOT execute code directly. Instead, use save_code to save implementations to files.\n\n"
                 "Save implementation files in the 'src' directory.\n"
                 "Save test files in the 'tests' directory with names starting with 'test_'.\n\n"
                 "For each component, first implement the code, then immediately create tests for it.\n"
@@ -376,7 +383,33 @@ class CodeDevelopmentTeam:
                 "Use the estimate_token_count tool to ensure your files don't exceed token limits.\n\n"
                 "If you need any clarification about the requirements or design, use the request_clarification tool.\n\n"
                 "You can use the following libraries in your code: os, os.path, re, datetime, json, math, sys, "
-                "time, random, statistics, collections, itertools, typing, inspect, unicodedata, queue, stat, unittest, pytest."
+                "time, random, statistics, collections, itertools, typing, inspect, unicodedata, queue, stat, unittest, pytest.\n\n"
+                "CORRECT FORMAT EXAMPLE:\n"
+                "```python\n"
+                "# Implementing the User class\n"
+                "save_code(\"src/models.py\", \"\"\"\n"
+                "from typing import List\n"
+                "\n"
+                "class User:\n"
+                "    def __init__(self, name, email):\n"
+                "        self.name = name\n"
+                "        self.email = email\n"
+                "\"\"\")\n"
+                "\n"
+                "# Creating tests for User\n"
+                "save_code(\"tests/test_models.py\", \"\"\"\n"
+                "import unittest\n"
+                "from src.models import User\n"
+                "\n"
+                "class TestUser(unittest.TestCase):\n"
+                "    def test_user_init(self):\n"
+                "        user = User(\"John\", \"john@example.com\")\n"
+                "        self.assertEqual(user.name, \"John\")\n"
+                "\"\"\")\n"
+                "\n"
+                "# Running the tests\n"
+                "run_tests(\"tests/test_models.py\")\n"
+                "```"
             )
             
             # Process any clarification requests

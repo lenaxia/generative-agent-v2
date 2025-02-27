@@ -45,9 +45,12 @@ def save_code(filename: str, code: str) -> str:
             
         with open(full_path, 'w') as file:
             file.write(code)
-        return f"Successfully saved code to {full_path}"
+            
+        # Count lines of code for better feedback
+        line_count = len(code.strip().split('\n'))
+        return f"✅ Successfully saved {line_count} lines of code to {full_path}"
     except Exception as e:
-        return f"Error saving code: {str(e)}"
+        return f"❌ Error saving code: {str(e)}"
 
 @tool
 def save_code_part(filename: str, code: str, part_number: int, total_parts: int) -> str:
@@ -705,3 +708,353 @@ def estimate_token_count(text: str) -> str:
         return f"Estimated token count: {estimated_tokens} (based on {char_count} characters)"
     except Exception as e:
         return f"Error estimating token count: {str(e)}"
+
+@tool
+def get_development_guide() -> str:
+    """
+    Returns a step-by-step guide for implementing components properly.
+    """
+    return """
+    PROPER DEVELOPMENT WORKFLOW:
+    
+    1. IMPLEMENT ONE COMPONENT AT A TIME:
+       - First implement data models (e.g., User, Product, etc.)
+       - Then implement individual components (e.g., Database, API, etc.)
+       - Finally implement the main application
+    
+    2. FOR EACH COMPONENT:
+       a. Save implementation to src/component_name.py using save_code
+       b. Save tests to tests/test_component_name.py using save_code
+       c. Run tests using run_tests
+    
+    3. EXAMPLE:
+       ```python
+       # Save models implementation
+       save_code("src/models.py", \"\"\"
+       class User:
+           def __init__(self, name, email):
+               self.name = name
+               self.email = email
+       \"\"\")
+       
+       # Save tests for models
+       save_code("tests/test_models.py", \"\"\"
+       import unittest
+       from src.models import User
+       
+       class TestUser(unittest.TestCase):
+           def test_user_init(self):
+               user = User("John", "john@example.com")
+               self.assertEqual(user.name, "John")
+       \"\"\")
+       
+       # Run the tests
+       run_tests("tests/test_models.py")
+       ```
+    """
+
+@tool
+def get_code_template(template_type: str) -> str:
+    """
+    Returns a template for different types of files.
+    
+    Args:
+        template_type: Type of template ('model', 'component', 'test', 'agent')
+    """
+    templates = {
+        "model": """from typing import List, Dict, Optional
+
+class ModelName:
+    def __init__(self, param1, param2):
+        self.param1 = param1
+        self.param2 = param2
+""",
+        "component": """from typing import List, Dict
+from .models import ModelName
+
+class ComponentName:
+    def __init__(self):
+        pass
+        
+    def main_method(self, param):
+        # Implementation here
+        pass
+""",
+        "test": """import unittest
+from src.filename import ClassName
+
+class TestClassName(unittest.TestCase):
+    def setUp(self):
+        # Setup code
+        pass
+        
+    def test_method_name(self):
+        # Test implementation
+        self.assertEqual(expected, actual)
+""",
+        "agent": """from smolagents import CodeAgent, tool
+from typing import List, Dict
+
+@tool
+def custom_tool(param: str) -> str:
+    \"\"\"Tool description\"\"\"
+    # Implementation
+    return result
+
+class CustomAgent(CodeAgent):
+    def __init__(self, model):
+        super().__init__(
+            tools=[custom_tool],
+            model=model,
+            name="custom_agent",
+            description="Agent description"
+        )
+"""
+    }
+    
+    if template_type in templates:
+        return f"Template for {template_type}:\n\n{templates[template_type]}"
+    else:
+        return f"Available templates: {', '.join(templates.keys())}"
+
+@tool
+def get_response_template(task_type: str) -> str:
+    """
+    Returns a template for formatting your response for different development tasks.
+    
+    Args:
+        task_type: Type of task ('implement_class', 'implement_api', 'implement_agent', 'fix_bug')
+    """
+    templates = {
+        "implement_class": """
+# First, I'll implement the [ClassName] class
+save_code("src/[filename].py", \"\"\"
+from typing import List, Dict
+
+class [ClassName]:
+    def __init__(self, param1, param2):
+        self.param1 = param1
+        self.param2 = param2
+        
+    def method_name(self, arg):
+        # Implementation
+        return result
+\"\"\")
+
+# Now I'll create tests for the [ClassName] class
+save_code("tests/test_[filename].py", \"\"\"
+import unittest
+from src.[filename] import [ClassName]
+
+class Test[ClassName](unittest.TestCase):
+    def test_method_name(self):
+        obj = [ClassName](param1_value, param2_value)
+        result = obj.method_name(arg_value)
+        self.assertEqual(result, expected_value)
+\"\"\")
+
+# Let's run the tests to verify our implementation
+run_tests("tests/test_[filename].py")
+""",
+        
+        "implement_api": """
+# First, I'll implement the API client
+save_code("src/api_client.py", \"\"\"
+import json
+import urllib.request
+from typing import Dict, Any
+
+class ApiClient:
+    def __init__(self, base_url: str):
+        self.base_url = base_url
+        
+    def get_data(self, endpoint: str, params: Dict[str, Any]) -> Dict[str, Any]:
+        # Build URL with parameters
+        query_string = "&".join([f"{k}={v}" for k, v in params.items()])
+        url = f"{self.base_url}/{endpoint}?{query_string}"
+        
+        # Make request
+        with urllib.request.urlopen(url) as response:
+            return json.loads(response.read().decode())
+\"\"\")
+
+# Now I'll create tests for the API client
+save_code("tests/test_api_client.py", \"\"\"
+import unittest
+from unittest.mock import patch, MagicMock
+from src.api_client import ApiClient
+
+class TestApiClient(unittest.TestCase):
+    @patch('urllib.request.urlopen')
+    def test_get_data(self, mock_urlopen):
+        # Setup mock response
+        mock_response = MagicMock()
+        mock_response.read.return_value = b'{"key": "value"}'
+        mock_urlopen.return_value.__enter__.return_value = mock_response
+        
+        # Test the API client
+        client = ApiClient("https://api.example.com")
+        result = client.get_data("endpoint", {"param": "value"})
+        
+        # Verify results
+        self.assertEqual(result["key"], "value")
+        
+        # Verify the correct URL was called
+        mock_urlopen.assert_called_with("https://api.example.com/endpoint?param=value")
+\"\"\")
+
+# Let's run the tests
+run_tests("tests/test_api_client.py")
+""",
+        
+        "implement_agent": """
+# First, I'll implement the agent class
+save_code("src/custom_agent.py", \"\"\"
+from smolagents import CodeAgent, tool
+from typing import List, Dict
+
+@tool
+def custom_tool(param: str) -> str:
+    \"\"\"Tool description\"\"\"
+    # Implementation
+    return f"Processed: {param}"
+
+class CustomAgent(CodeAgent):
+    def __init__(self, model):
+        super().__init__(
+            tools=[custom_tool],
+            model=model,
+            name="custom_agent",
+            description="Agent description"
+        )
+        
+    def process_task(self, task: str) -> str:
+        # Custom processing logic
+        return self.run(task)
+\"\"\")
+
+# Now I'll create tests for the agent
+save_code("tests/test_custom_agent.py", \"\"\"
+import unittest
+from unittest.mock import MagicMock
+from src.custom_agent import CustomAgent, custom_tool
+
+class TestCustomAgent(unittest.TestCase):
+    def test_custom_tool(self):
+        result = custom_tool("test")
+        self.assertEqual(result, "Processed: test")
+        
+    def test_agent_initialization(self):
+        mock_model = MagicMock()
+        agent = CustomAgent(mock_model)
+        self.assertEqual(agent.name, "custom_agent")
+\"\"\")
+
+# Let's run the tests
+run_tests("tests/test_custom_agent.py")
+""",
+        
+        "fix_bug": """
+# First, I'll read the file with the bug
+bug_file = read_code("src/buggy_file.py")
+print(f"Examining the buggy file: {bug_file}")
+
+# Now I'll fix the bug
+save_code("src/buggy_file.py", \"\"\"
+# Fixed implementation:
+from typing import List
+
+def fixed_function(param):
+    # Bug was here: [explain the bug]
+    # Fixed by: [explain the fix]
+    return correct_result
+\"\"\")
+
+# Let's run the tests to verify the fix
+run_tests("tests/test_buggy_file.py")
+"""
+    }
+    
+    if task_type in templates:
+        return f"Template for {task_type}:\n\n{templates[task_type]}"
+    else:
+        return f"Available templates: {', '.join(templates.keys())}"
+
+@tool
+def review_code_before_saving(filename: str, code: str) -> str:
+    """
+    Reviews code for common issues before saving it to a file.
+    
+    Args:
+        filename: Name of the file to save
+        code: Code content to review
+    """
+    issues = []
+    
+    # Check for empty methods/functions
+    if "def " in code and "pass" in code:
+        issues.append("⚠️ Contains empty methods with 'pass'. Consider implementing them.")
+    
+    # Check for missing imports
+    if "import " not in code and ("class " in code or "def " in code):
+        issues.append("⚠️ Missing imports. Consider adding necessary imports.")
+    
+    # Check for missing docstrings
+    if "class " in code and '"""' not in code:
+        issues.append("⚠️ Missing docstrings for classes/methods.")
+    
+    # Check for hardcoded values without constants
+    if ("http://" in code or "https://" in code) and "BASE_URL" not in code:
+        issues.append("⚠️ Consider using constants for URLs instead of hardcoding them.")
+    
+    # Check for test file issues
+    if filename.startswith("tests/") and "unittest" in code:
+        if "if __name__ == '__main__':" not in code:
+            issues.append("⚠️ Missing 'if __name__ == '__main__': unittest.main()' in test file.")
+    
+    if issues:
+        return "Code Review Issues:\n" + "\n".join(issues) + "\n\nConsider fixing these issues before saving."
+    else:
+        return "✅ Code looks good! You can save it using save_code."
+
+@tool
+def visualize_project_structure() -> str:
+    """
+    Returns a visualization of the current project structure.
+    """
+    workspace_dir = os.environ.get("CURRENT_WORKSPACE_DIR", "workspace/default")
+    
+    result = ["PROJECT STRUCTURE:"]
+    
+    for root, dirs, files in os.walk(workspace_dir):
+        # Skip hidden directories and files
+        dirs[:] = [d for d in dirs if not d.startswith('.')]
+        files = [f for f in files if not f.startswith('.')]
+        
+        level = root.replace(workspace_dir, '').count(os.sep)
+        indent = ' ' * 4 * level
+        rel_path = os.path.relpath(root, workspace_dir)
+        
+        if rel_path != '.':
+            result.append(f"{indent}📁 {os.path.basename(root)}/")
+        
+        sub_indent = ' ' * 4 * (level + 1)
+        for file in files:
+            result.append(f"{sub_indent}📄 {file}")
+    
+    return "\n".join(result)
+
+def initialize_project_structure():
+    """Create the basic project structure."""
+    workspace_dir = os.environ.get("CURRENT_WORKSPACE_DIR", "workspace/default")
+    
+    # Create directories
+    for directory in ["src", "tests"]:
+        os.makedirs(os.path.join(workspace_dir, directory), exist_ok=True)
+    
+    # Create __init__.py files
+    for directory in ["src", "tests"]:
+        with open(os.path.join(workspace_dir, directory, "__init__.py"), "w") as f:
+            f.write("# Initialize package\n")
+    
+    return "Project structure initialized with src/ and tests/ directories"
