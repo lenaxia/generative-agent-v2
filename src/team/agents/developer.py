@@ -114,7 +114,7 @@ Never try to execute large code blocks directly. Always save them to files first
         description="Implements code and creates tests based on the system design, focusing on clean, efficient, and well-tested code.",
         verbosity_level=2 if verbose else 1,
         max_steps=12,  # Increased steps since this agent handles more responsibilities
-        additional_authorized_imports=common_imports + ["inspect", "typing", "collections", "itertools", "unittest", "pytest"]
+        additional_authorized_imports=common_imports + ["inspect", "typing", "collections", "itertools", "unittest", "pytest", "requests", "urllib", "urllib.request", "urllib.parse", "http", "http.client"]
     )
     
     return developer
