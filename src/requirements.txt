@@ -1,0 +1,3 @@
+smolagents>=0.1.0
+readline; platform_system != "Windows"
+pyreadline3>=3.4.1; platform_system == "Windows"
