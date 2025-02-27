@@ -220,8 +220,35 @@ def get_user_input(prompt: str) -> str:
     Args:
         prompt: The prompt to display to the user.
     """
-    # This will be replaced with the actual implementation in CodeDevelopmentTeam
-    return "This is a placeholder. The actual implementation will get user input."
+    try:
+        # Display the prompt with clear formatting
+        print(f"\n[User Input Required] {prompt}")
+        print("-" * 40)
+        
+        # Get multiline input if needed
+        if "multiple lines" in prompt.lower() or "multiline" in prompt.lower():
+            print("Enter your response (type 'END' on a new line when finished):")
+            lines = []
+            while True:
+                line = input()
+                if line.strip() == "END":
+                    break
+                lines.append(line)
+            user_response = "\n".join(lines)
+        else:
+            # Single line input
+            user_response = input("Your response: ")
+        
+        # Log the interaction
+        logger.info(f"User input requested: {prompt}")
+        logger.info(f"User response received (length: {len(user_response)})")
+        
+        return f"User response: {user_response}"
+    except KeyboardInterrupt:
+        return "User input cancelled."
+    except Exception as e:
+        logger.error(f"Error getting user input: {str(e)}")
+        return f"Error getting user input: {str(e)}"
 
 @tool
 def execute_code(code_file: str, args: str = "") -> str:
@@ -304,8 +331,22 @@ def request_clarification(question: str, agent_name: str) -> str:
         question: The question or clarification request
         agent_name: The name of the agent requesting clarification
     """
-    # This will be replaced with the actual implementation in CodeDevelopmentTeam
-    return "This is a placeholder. The actual implementation will handle clarification requests."
+    try:
+        # Format the clarification request
+        formatted_question = f"[Clarification Request from {agent_name}] {question}"
+        
+        # Log the clarification request
+        logger.info(formatted_question)
+        
+        # This will be handled by the CodeDevelopmentTeam class's clarification queue
+        # The actual implementation is in the request_clarification_impl function
+        # that's assigned to request_clarification.forward in create_team_agents()
+        
+        # Return a placeholder response that will be replaced by the actual implementation
+        return f"Clarification request from {agent_name} received: {question}"
+    except Exception as e:
+        logger.error(f"Error processing clarification request: {str(e)}")
+        return f"Error processing clarification request: {str(e)}"
 
 @tool
 def create_component_file(component_name: str, content: str) -> str:
@@ -467,7 +508,21 @@ class CodeDevelopmentTeam:
         def user_input_impl(prompt):
             """Implementation of the user input tool."""
             print(f"\n[Agent is requesting input] {prompt}")
-            user_response = input("Your response: ")
+            
+            # Handle multiline input if needed
+            if "multiple lines" in prompt.lower() or "multiline" in prompt.lower():
+                print("Enter your response (type 'END' on a new line when finished):")
+                lines = []
+                while True:
+                    line = input()
+                    if line.strip() == "END":
+                        break
+                    lines.append(line)
+                user_response = "\n".join(lines)
+            else:
+                # Single line input
+                user_response = input("Your response: ")
+                
             return f"User response: {user_response}"
             
         get_user_input.forward = user_input_impl
@@ -478,7 +533,8 @@ class CodeDevelopmentTeam:
             self.clarification_queue.append({
                 "question": question,
                 "agent_name": agent_name,
-                "status": "pending"
+                "status": "pending",
+                "timestamp": datetime.datetime.now().isoformat()
             })
             print(f"\n[{agent_name} is requesting clarification] {question}")
             return f"Clarification request submitted. The Product Manager will address this soon."
@@ -604,6 +660,7 @@ class CodeDevelopmentTeam:
                 # Update the request status and response
                 self.clarification_queue[i]["status"] = "resolved"
                 self.clarification_queue[i]["response"] = clarification
+                self.clarification_queue[i]["resolved_at"] = datetime.datetime.now().isoformat()
                 
                 # Add the clarification to the workspace
                 if "clarifications" not in self.workspace:
@@ -612,7 +669,9 @@ class CodeDevelopmentTeam:
                 self.workspace["clarifications"].append({
                     "question": request["question"],
                     "agent_name": request["agent_name"],
-                    "response": clarification
+                    "response": clarification,
+                    "timestamp": request["timestamp"],
+                    "resolved_at": self.clarification_queue[i]["resolved_at"]
                 })
                 
                 print(f"\nClarification provided: {clarification}\n")
