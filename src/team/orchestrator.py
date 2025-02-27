@@ -392,4 +392,111 @@ class CodeDevelopmentTeam:
                 "3. Detailed interface definitions with method signatures\n"
                 "4. Data structure definitions with types\n"
                 "5. Component interaction diagrams\n\n"
-                "Save your high
+                "Save your high-level design document using write_design_document and detailed component designs using create_component_file."
+            )
+            self.workspace["design"] = design_result
+            print(f"\nSystem Design:\n{design_result}\n")
+            
+            # Process any clarification requests
+            self.process_clarification_requests()
+            
+            # Step 3: Developer implements the code
+            print("\n--- Step 3: Developer implementing code ---")
+            dev_result = self.developer.run(
+                f"You are the Developer. Based on these requirements and design:\n\n"
+                f"Requirements:\n{self.workspace['refined_requirements']}\n\n"
+                f"Design:\n{self.workspace['design']}\n\n"
+                "Implement the code for this system. Make sure to:\n"
+                "1. Create all necessary files in the src/ directory\n"
+                "2. Write comprehensive tests in the tests/ directory\n"
+                "3. Ensure the code follows best practices\n"
+                "4. Run tests to verify your implementation\n\n"
+                "Use the save_code tool to save your implementation and test files."
+            )
+            self.workspace["implementation"] = dev_result
+            print(f"\nImplementation:\n{dev_result}\n")
+            
+            # Process any clarification requests
+            self.process_clarification_requests()
+            
+            # Step 4: Quality Assurance reviews the code
+            print("\n--- Step 4: Quality Assurance reviewing code ---")
+            qa_result = self.quality_assurance.run(
+                f"You are the Quality Assurance reviewer. Review the code that has been implemented:\n\n"
+                f"Requirements:\n{self.workspace['refined_requirements']}\n\n"
+                f"Design:\n{self.workspace['design']}\n\n"
+                f"Implementation:\n{self.workspace['implementation']}\n\n"
+                "Perform a thorough code review by:\n"
+                "1. Reading all code files using read_code\n"
+                "2. Running tests using run_tests\n"
+                "3. Identifying any issues or bugs\n"
+                "4. Fixing critical issues using patch_file or edit_file_section\n"
+                "5. Providing a final approval decision\n\n"
+                "Your review should focus on correctness, adherence to requirements, code quality, and test coverage."
+            )
+            self.workspace["review"] = qa_result
+            print(f"\nQuality Assurance Review:\n{qa_result}\n")
+            
+            # Process any clarification requests
+            self.process_clarification_requests()
+            
+            # Extract approval status from QA review
+            if "approved" in qa_result.lower():
+                self.workspace["approval_status"] = "Approved"
+            elif "conditionally approved" in qa_result.lower():
+                self.workspace["approval_status"] = "Conditionally Approved"
+            elif "rejected" in qa_result.lower() or "not approved" in qa_result.lower():
+                self.workspace["approval_status"] = "Rejected"
+            else:
+                self.workspace["approval_status"] = "Review Completed"
+            
+            # Collect all files created during the process
+            self._collect_workspace_files()
+            
+            # Return the workspace with all artifacts
+            return self.workspace
+            
+        except Exception as e:
+            logger.error(f"Error during code development: {str(e)}")
+            import traceback
+            logger.error(traceback.format_exc())
+            
+            self.workspace["error"] = str(e)
+            self.workspace["approval_status"] = "Error"
+            
+            return self.workspace
+    
+    def _collect_workspace_files(self):
+        """Collect all files created in the workspace."""
+        workspace_dir = self.workspace["workspace_dir"]
+        
+        # Collect design documents
+        docs_dir = os.path.join(workspace_dir, "docs")
+        if os.path.exists(docs_dir):
+            for file in os.listdir(docs_dir):
+                if file.endswith(".md") or file.endswith(".puml") or file.endswith(".mmd"):
+                    file_path = os.path.join(docs_dir, file)
+                    with open(file_path, 'r') as f:
+                        self.workspace["design_docs"][file] = f.read()
+        
+        # Collect code files
+        src_dir = os.path.join(workspace_dir, "src")
+        if os.path.exists(src_dir):
+            for root, dirs, files in os.walk(src_dir):
+                for file in files:
+                    if file.endswith(".py"):
+                        rel_path = os.path.relpath(os.path.join(root, file), workspace_dir)
+                        file_path = os.path.join(root, file)
+                        with open(file_path, 'r') as f:
+                            self.workspace["code_files"][rel_path] = f.read()
+        
+        # Collect test files
+        tests_dir = os.path.join(workspace_dir, "tests")
+        if os.path.exists(tests_dir):
+            for root, dirs, files in os.walk(tests_dir):
+                for file in files:
+                    if file.endswith(".py"):
+                        rel_path = os.path.relpath(os.path.join(root, file), workspace_dir)
+                        file_path = os.path.join(root, file)
+                        with open(file_path, 'r') as f:
+                            self.workspace["test_files"][rel_path] = f.read()
