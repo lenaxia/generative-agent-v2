@@ -124,17 +124,47 @@ def current_time() -> str:
     from datetime import datetime
     return f"Current time: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}"
 
+# Create a proper summarize_text tool
+class SummarizeTextTool:
+    """Tool for summarizing text using an LLM."""
+    
+    def __init__(self, model=None):
+        self.model = model
+        
+    def __call__(self, text: str, max_length: int = 200) -> str:
+        """
+        Summarizes text using an LLM.
+        
+        Args:
+            text: The text to summarize.
+            max_length: Maximum length of the summary in words.
+        """
+        if not self.model:
+            return "Error: No model available for summarization"
+            
+        try:
+            prompt = [
+                {"role": "system", "content": f"You are a text summarization assistant. Summarize the following text in a concise way, using no more than {max_length} words. Maintain the key points and main ideas."},
+                {"role": "user", "content": text}
+            ]
+            
+            summary = self.model(prompt)
+            return f"Summary:\n{summary}"
+        except Exception as e:
+            return f"Error summarizing text: {str(e)}"
+
+# We'll create the actual tool instance in the MultiAgentSystem class
+# after we have a model instance
 @tool
 def summarize_text(text: str, max_length: int = 200) -> str:
     """
-    Summarizes text using the same LLM as the agent.
+    Summarizes text using the LLM.
     
     Args:
         text: The text to summarize.
         max_length: Maximum length of the summary in words.
     """
-    # This will be implemented in the MultiAgentSystem class
-    # to use the same LLM instance
+    # This will be replaced with the actual implementation in MultiAgentSystem
     return "This is a placeholder. The actual implementation uses the agent's LLM."
 
 class MultiAgentSystem:
@@ -235,28 +265,9 @@ class MultiAgentSystem:
             max_steps=2
         )
         
-        # Create a proper summarize_text tool that uses our LLM
-        def summarize_with_llm(text: str, max_length: int = 200) -> str:
-            """
-            Summarizes text using the LLM.
-            
-            Args:
-                text: The text to summarize.
-                max_length: Maximum length of the summary in words.
-            """
-            try:
-                prompt = [
-                    {"role": "system", "content": f"You are a text summarization assistant. Summarize the following text in a concise way, using no more than {max_length} words. Maintain the key points and main ideas."},
-                    {"role": "user", "content": text}
-                ]
-                
-                summary = self.model(prompt)
-                return f"Summary:\n{summary}"
-            except Exception as e:
-                return f"Error summarizing text: {str(e)}"
-        
-        # Replace the placeholder with the actual implementation
-        summarize_text.forward = summarize_with_llm
+        # Create the actual summarize_text tool with our model
+        summarize_tool = SummarizeTextTool(self.model)
+        summarize_text.forward = summarize_tool.__call__
         
         # Text Processing Agent - handles text summarization and analysis
         self.text_agent = CodeAgent(
