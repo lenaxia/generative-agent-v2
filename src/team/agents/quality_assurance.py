@@ -41,28 +41,7 @@ def create_quality_assurance(model, verbose=False):
         estimate_token_count
     ]
     
-    # Create the Quality Assurance agent with review and testing tools
-    quality_assurance = CodeAgent(
-        tools=common_tools + [
-            run_tests, 
-            patch_file, 
-            edit_file_section, 
-            execute_code,
-            get_development_guide,
-            get_code_template,
-            get_response_template,
-            review_code_before_saving,
-            visualize_project_structure
-        ],
-        model=model,
-        name="quality_assurance",
-        description="Reviews code for quality, identifies issues, suggests improvements, and makes final approval decisions.",
-        verbosity_level=2 if verbose else 1,
-        max_steps=8,
-        additional_authorized_imports=common_imports + ["inspect", "unittest"]
-    )
-    
-    # Set the system prompt using the model's system_prompt attribute if available
+    # Set the system prompt on the model if it has that attribute
     if hasattr(model, 'system_prompt'):
         model.system_prompt = """
 You are a helpful AI assistant that reviews code for quality and correctness.
@@ -107,5 +86,26 @@ For each review task:
 
 Always be thorough in your reviews and focus on code quality, correctness, and adherence to requirements.
 """
+    
+    # Create the Quality Assurance agent with review and testing tools
+    quality_assurance = CodeAgent(
+        tools=common_tools + [
+            run_tests, 
+            patch_file, 
+            edit_file_section, 
+            execute_code,
+            get_development_guide,
+            get_code_template,
+            get_response_template,
+            review_code_before_saving,
+            visualize_project_structure
+        ],
+        model=model,
+        name="quality_assurance",
+        description="Reviews code for quality, identifies issues, suggests improvements, and makes final approval decisions.",
+        verbosity_level=2 if verbose else 1,
+        max_steps=8,
+        additional_authorized_imports=common_imports + ["inspect", "unittest"]
+    )
     
     return quality_assurance

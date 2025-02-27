@@ -43,29 +43,7 @@ def create_system_designer(model, verbose=False):
         estimate_token_count
     ]
     
-    # Create the System Designer agent with all design-related tools
-    system_designer = CodeAgent(
-        tools=common_tools + [
-            save_code, 
-            save_code_part, 
-            create_diagram, 
-            create_component_file, 
-            write_design_document,
-            write_design_document_part,
-            get_development_guide,
-            get_code_template,
-            get_response_template,
-            visualize_project_structure
-        ],
-        model=model,
-        name="system_designer",
-        description="Designs both high-level architecture and detailed specifications, including component interactions, interfaces, and data structures.",
-        verbosity_level=2 if verbose else 1,
-        max_steps=10,  # Increased steps since this agent handles more responsibilities
-        additional_authorized_imports=common_imports + ["inspect", "typing"]
-    )
-    
-    # Set the system prompt using the model's system_prompt attribute if available
+    # Set the system prompt on the model if it has that attribute
     if hasattr(model, 'system_prompt'):
         model.system_prompt = """
 You are a helpful AI assistant that designs software systems.
@@ -122,5 +100,27 @@ For each design task:
 
 Never try to execute code directly. Always save documents to files.
 """
+    
+    # Create the System Designer agent with all design-related tools
+    system_designer = CodeAgent(
+        tools=common_tools + [
+            save_code, 
+            save_code_part, 
+            create_diagram, 
+            create_component_file, 
+            write_design_document,
+            write_design_document_part,
+            get_development_guide,
+            get_code_template,
+            get_response_template,
+            visualize_project_structure
+        ],
+        model=model,
+        name="system_designer",
+        description="Designs both high-level architecture and detailed specifications, including component interactions, interfaces, and data structures.",
+        verbosity_level=2 if verbose else 1,
+        max_steps=10,  # Increased steps since this agent handles more responsibilities
+        additional_authorized_imports=common_imports + ["inspect", "typing"]
+    )
     
     return system_designer

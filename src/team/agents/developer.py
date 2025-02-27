@@ -41,30 +41,7 @@ def create_developer(model, verbose=False):
         estimate_token_count
     ]
     
-    # Create the Developer agent with all implementation and testing tools
-    developer = CodeAgent(
-        tools=common_tools + [
-            save_code, 
-            save_code_part, 
-            patch_file, 
-            edit_file_section, 
-            execute_code,
-            run_tests,
-            get_development_guide,
-            get_code_template,
-            get_response_template,
-            review_code_before_saving,
-            visualize_project_structure
-        ],
-        model=model,
-        name="developer",
-        description="Implements code and creates tests based on the system design, focusing on clean, efficient, and well-tested code.",
-        verbosity_level=2 if verbose else 1,
-        max_steps=12,  # Increased steps since this agent handles more responsibilities
-        additional_authorized_imports=common_imports + ["inspect", "typing", "collections", "itertools", "unittest", "pytest"]
-    )
-    
-    # Set the system prompt using the model's system_prompt attribute if available
+    # Set the system prompt on the model if it has that attribute
     if hasattr(model, 'system_prompt'):
         model.system_prompt = """
 You are a helpful AI assistant that writes code to solve tasks.
@@ -116,5 +93,28 @@ For each component:
 
 Never try to execute large code blocks directly. Always save them to files first.
 """
+    
+    # Create the Developer agent with all implementation and testing tools
+    developer = CodeAgent(
+        tools=common_tools + [
+            save_code, 
+            save_code_part, 
+            patch_file, 
+            edit_file_section, 
+            execute_code,
+            run_tests,
+            get_development_guide,
+            get_code_template,
+            get_response_template,
+            review_code_before_saving,
+            visualize_project_structure
+        ],
+        model=model,
+        name="developer",
+        description="Implements code and creates tests based on the system design, focusing on clean, efficient, and well-tested code.",
+        verbosity_level=2 if verbose else 1,
+        max_steps=12,  # Increased steps since this agent handles more responsibilities
+        additional_authorized_imports=common_imports + ["inspect", "typing", "collections", "itertools", "unittest", "pytest"]
+    )
     
     return developer

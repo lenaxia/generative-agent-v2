@@ -42,18 +42,7 @@ def create_product_manager(model, verbose=False):
         visualize_project_structure
     ]
     
-    # Create the Product Manager agent
-    product_manager = CodeAgent(
-        tools=common_tools,
-        model=model,
-        name="product_manager",
-        description="Defines product requirements and coordinates the development team.",
-        verbosity_level=2 if verbose else 1,
-        max_steps=5,
-        additional_authorized_imports=common_imports
-    )
-    
-    # Set the system prompt using the model's system_prompt attribute if available
+    # Set the system prompt on the model if it has that attribute
     if hasattr(model, 'system_prompt'):
         model.system_prompt = """
 You are a helpful AI assistant that defines and refines product requirements.
@@ -94,5 +83,16 @@ print(f"Detailed specification:\n{detailed_spec}")
 
 Always be thorough in your requirements gathering and make sure to ask clarifying questions when needed.
 """
+    
+    # Create the Product Manager agent
+    product_manager = CodeAgent(
+        tools=common_tools,
+        model=model,
+        name="product_manager",
+        description="Defines product requirements and coordinates the development team.",
+        verbosity_level=2 if verbose else 1,
+        max_steps=5,
+        additional_authorized_imports=common_imports
+    )
     
     return product_manager
