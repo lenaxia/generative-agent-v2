@@ -13,10 +13,10 @@ from typing import List, Dict, Any, Optional
 import readline  # For better command line editing
 
 try:
-    from smolagents import CodeAgent, ToolCallingAgent, HfApiModel, tool, DuckDuckGoSearchTool
+    from smolagents import CodeAgent, ToolCallingAgent, LiteLLMModel, tool, DuckDuckGoSearchTool
 except ImportError:
     print("Error: smolagents package not found. Please install it with:")
-    print("pip install smolagents")
+    print("pip install smolagents[litellm]")
     sys.exit(1)
 
 # Configure readline for command history
@@ -126,15 +126,18 @@ class MultiAgentSystem:
         # Set up the model
         model_kwargs = {}
         if api_key:
-            model_kwargs["token"] = api_key
+            model_kwargs["api_key"] = api_key
             
         if model_id:
             model_kwargs["model_id"] = model_id
         else:
             # Default to a reasonable model
-            model_kwargs["model_id"] = "meta-llama/Llama-3.1-8B-Instruct"
+            model_kwargs["model_id"] = "gpt-3.5-turbo"
             
-        self.model = HfApiModel(**model_kwargs)
+        # Set temperature for more deterministic responses
+        model_kwargs["temperature"] = 0.2
+            
+        self.model = LiteLLMModel(**model_kwargs)
         
         # Create specialized agents
         self.create_specialized_agents()
@@ -239,13 +242,16 @@ class MultiAgentSystem:
 def main():
     """Main function to run the multi-agent CLI."""
     parser = argparse.ArgumentParser(description="Multi-Agent CLI System")
-    parser.add_argument("--model", type=str, help="Model ID to use")
+    parser.add_argument("--model", type=str, help="Model ID to use (e.g., gpt-4, claude-3-opus-20240229)")
     parser.add_argument("--api-key", type=str, help="API key for the model provider")
     parser.add_argument("--verbose", action="store_true", help="Enable verbose output")
     args = parser.parse_args()
     
     # Check for API key in environment if not provided
-    api_key = args.api_key or os.environ.get("HF_API_TOKEN")
+    api_key = args.api_key or os.environ.get("OPENAI_API_KEY") or os.environ.get("ANTHROPIC_API_KEY")
+    
+    if not api_key:
+        print("Warning: No API key provided. Please set OPENAI_API_KEY or ANTHROPIC_API_KEY environment variable or use --api-key.")
     
     print("Initializing Multi-Agent System...")
     system = MultiAgentSystem(model_id=args.model, api_key=api_key, verbose=args.verbose)
