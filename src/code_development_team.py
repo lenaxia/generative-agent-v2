@@ -22,6 +22,8 @@ import readline  # For better command line editing
 import json
 import tempfile
 import logging
+import uuid
+import datetime
 
 try:
     from smolagents import CodeAgent, LiteLLMModel, tool
@@ -51,52 +53,73 @@ except FileNotFoundError:
 @tool
 def save_code(filename: str, code: str) -> str:
     """
-    Saves code to a file in the current directory.
+    Saves code to a file in the current workspace directory.
     
     Args:
         filename: Name of the file to save
         code: Code content to save
     """
     try:
+        # Get the current workspace directory from the tool's state
+        workspace_dir = os.environ.get("CURRENT_WORKSPACE_DIR", "workspace/default")
+        
+        # Create full path with workspace directory
+        full_path = os.path.join(workspace_dir, filename)
+        
         # Create directories if they don't exist
-        directory = os.path.dirname(filename)
+        directory = os.path.dirname(full_path)
         if directory and not os.path.exists(directory):
             os.makedirs(directory)
             
-        with open(filename, 'w') as file:
+        with open(full_path, 'w') as file:
             file.write(code)
-        return f"Successfully saved code to {filename}"
+        return f"Successfully saved code to {full_path}"
     except Exception as e:
         return f"Error saving code: {str(e)}"
 
 @tool
 def read_code(filename: str) -> str:
     """
-    Reads code from a file in the current directory.
+    Reads code from a file in the current workspace directory.
     
     Args:
         filename: Name of the file to read
     """
     try:
-        if not os.path.exists(filename):
-            return f"File {filename} does not exist"
-        with open(filename, 'r') as file:
+        # Get the current workspace directory from the tool's state
+        workspace_dir = os.environ.get("CURRENT_WORKSPACE_DIR", "workspace/default")
+        
+        # Create full path with workspace directory
+        full_path = os.path.join(workspace_dir, filename)
+        
+        if not os.path.exists(full_path):
+            return f"File {full_path} does not exist"
+        with open(full_path, 'r') as file:
             content = file.read()
-        return f"Content of {filename}:\n{content}"
+        return f"Content of {full_path}:\n{content}"
     except Exception as e:
         return f"Error reading file: {str(e)}"
 
 @tool
 def list_files(path: str = ".") -> str:
     """
-    Lists files in the specified directory.
+    Lists files in the specified directory within the workspace.
     
     Args:
-        path: Directory path to list files from
+        path: Directory path to list files from (relative to workspace)
     """
     try:
-        files = os.listdir(path)
-        return f"Files in {path}:\n" + "\n".join(files)
+        # Get the current workspace directory from the tool's state
+        workspace_dir = os.environ.get("CURRENT_WORKSPACE_DIR", "workspace/default")
+        
+        # Create full path with workspace directory
+        full_path = os.path.join(workspace_dir, path)
+        
+        if not os.path.exists(full_path):
+            return f"Directory {full_path} does not exist"
+            
+        files = os.listdir(full_path)
+        return f"Files in {full_path}:\n" + "\n".join(files)
     except Exception as e:
         return f"Error listing files: {str(e)}"
 
@@ -114,10 +137,17 @@ def run_tests(test_file: str, code_file: str = None) -> str:
         import importlib.util
         import sys
         
+        # Get the current workspace directory from the tool's state
+        workspace_dir = os.environ.get("CURRENT_WORKSPACE_DIR", "workspace/default")
+        
+        # Create full paths with workspace directory
+        test_file_path = os.path.join(workspace_dir, test_file)
+        code_file_path = os.path.join(workspace_dir, code_file) if code_file else None
+        
         # Create a temporary directory for test execution
         with tempfile.TemporaryDirectory() as temp_dir:
             # Copy the test file to the temp directory
-            with open(test_file, 'r') as src_file:
+            with open(test_file_path, 'r') as src_file:
                 test_content = src_file.read()
             
             temp_test_path = os.path.join(temp_dir, os.path.basename(test_file))
@@ -125,8 +155,8 @@ def run_tests(test_file: str, code_file: str = None) -> str:
                 dest_file.write(test_content)
             
             # If code file is provided, copy it too
-            if code_file:
-                with open(code_file, 'r') as src_file:
+            if code_file_path:
+                with open(code_file_path, 'r') as src_file:
                     code_content = src_file.read()
                 
                 temp_code_path = os.path.join(temp_dir, os.path.basename(code_file))
@@ -204,8 +234,15 @@ def execute_code(code_file: str, args: str = "") -> str:
     """
     try:
         import subprocess
+        
+        # Get the current workspace directory from the tool's state
+        workspace_dir = os.environ.get("CURRENT_WORKSPACE_DIR", "workspace/default")
+        
+        # Create full path with workspace directory
+        full_path = os.path.join(workspace_dir, code_file)
+        
         result = subprocess.run(
-            [sys.executable, code_file] + args.split(),
+            [sys.executable, full_path] + args.split(),
             capture_output=True,
             text=True,
             timeout=30  # Timeout after 30 seconds
@@ -233,6 +270,9 @@ def create_diagram(diagram_name: str, diagram_code: str) -> str:
         diagram_code: PlantUML or Mermaid code for the diagram
     """
     try:
+        # Get the current workspace directory from the tool's state
+        workspace_dir = os.environ.get("CURRENT_WORKSPACE_DIR", "workspace/default")
+        
         # Determine if it's PlantUML or Mermaid based on content
         is_plantuml = "@startuml" in diagram_code or "@startmindmap" in diagram_code
         
@@ -240,10 +280,18 @@ def create_diagram(diagram_name: str, diagram_code: str) -> str:
         extension = "puml" if is_plantuml else "mmd"
         filename = f"{diagram_name}.{extension}"
         
-        with open(filename, 'w') as file:
+        # Create full path with workspace directory
+        full_path = os.path.join(workspace_dir, filename)
+        
+        # Create directories if they don't exist
+        directory = os.path.dirname(full_path)
+        if directory and not os.path.exists(directory):
+            os.makedirs(directory)
+        
+        with open(full_path, 'w') as file:
             file.write(diagram_code)
             
-        return f"Diagram code saved to {filename}. You can render this using PlantUML or Mermaid tools."
+        return f"Diagram code saved to {full_path}. You can render this using PlantUML or Mermaid tools."
     except Exception as e:
         return f"Error creating diagram: {str(e)}"
 
@@ -269,8 +317,11 @@ def create_component_file(component_name: str, content: str) -> str:
         content: Content of the component design file
     """
     try:
+        # Get the current workspace directory from the tool's state
+        workspace_dir = os.environ.get("CURRENT_WORKSPACE_DIR", "workspace/default")
+        
         # Create components directory if it doesn't exist
-        components_dir = os.path.join("docs", "components")
+        components_dir = os.path.join(workspace_dir, "docs", "components")
         if not os.path.exists(components_dir):
             os.makedirs(components_dir)
             
@@ -293,12 +344,16 @@ def write_design_document(doc_type: str, content: str) -> str:
         content: Content of the design document
     """
     try:
+        # Get the current workspace directory from the tool's state
+        workspace_dir = os.environ.get("CURRENT_WORKSPACE_DIR", "workspace/default")
+        
         # Create docs directory if it doesn't exist
-        if not os.path.exists("docs"):
-            os.makedirs("docs")
+        docs_dir = os.path.join(workspace_dir, "docs")
+        if not os.path.exists(docs_dir):
+            os.makedirs(docs_dir)
             
         # Create the file
-        file_name = os.path.join("docs", f"{doc_type}.md")
+        file_name = os.path.join(docs_dir, f"{doc_type}.md")
         with open(file_name, 'w') as file:
             file.write(content)
             
@@ -319,6 +374,11 @@ class CodeDevelopmentTeam:
         self.verbose = verbose
         self.workspace = {}  # Shared workspace for the team
         self.clarification_queue = []  # Queue for clarification requests
+        
+        # Create workspace directory if it doesn't exist
+        self.workspace_root = "workspace"
+        if not os.path.exists(self.workspace_root):
+            os.makedirs(self.workspace_root)
         
         # Set up the model
         model_kwargs = {}
@@ -359,6 +419,46 @@ class CodeDevelopmentTeam:
         self.create_team_agents()
         
         logger.info(f"Code Development Team initialized with model: {model_kwargs.get('model_id')}")
+        
+    def create_workspace_directory(self, project_name=None):
+        """
+        Create a new workspace directory for the current project.
+        
+        Args:
+            project_name: Optional name for the project. If not provided, a timestamp will be used.
+            
+        Returns:
+            The path to the created workspace directory.
+        """
+        # Generate a unique project ID
+        timestamp = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
+        project_id = str(uuid.uuid4())[:8]
+        
+        # Create project name
+        if project_name:
+            # Clean up project name to be filesystem-friendly
+            project_name = "".join(c if c.isalnum() or c in ['-', '_'] else '_' for c in project_name)
+            project_name = project_name[:50]  # Limit length
+            dir_name = f"{timestamp}_{project_name}_{project_id}"
+        else:
+            dir_name = f"{timestamp}_{project_id}"
+        
+        # Create the full workspace path
+        workspace_dir = os.path.join(self.workspace_root, dir_name)
+        
+        # Create the directory
+        if not os.path.exists(workspace_dir):
+            os.makedirs(workspace_dir)
+            
+        # Create subdirectories
+        os.makedirs(os.path.join(workspace_dir, "docs"), exist_ok=True)
+        os.makedirs(os.path.join(workspace_dir, "src"), exist_ok=True)
+        os.makedirs(os.path.join(workspace_dir, "tests"), exist_ok=True)
+        
+        # Set the current workspace directory in environment variable
+        os.environ["CURRENT_WORKSPACE_DIR"] = workspace_dir
+        
+        return workspace_dir
         
     def create_team_agents(self):
         """Create the specialized agents for the code development team."""
@@ -527,12 +627,20 @@ class CodeDevelopmentTeam:
         Returns:
             A dictionary containing the development artifacts.
         """
+        # Extract a project name from the requirement (first few words)
+        words = requirement.split()
+        project_name = "_".join(words[:5]) if len(words) > 0 else None
+        
+        # Create a new workspace directory for this project
+        workspace_dir = self.create_workspace_directory(project_name)
+        print(f"\nCreated workspace directory: {workspace_dir}")
         print(f"\nStarting code development process for: {requirement}")
         print("Working with the team...\n")
         
         # Initialize the workspace
         self.workspace = {
             "requirement": requirement,
+            "workspace_dir": workspace_dir,
             "design_docs": {},
             "code_files": {},
             "test_files": {},
@@ -557,6 +665,10 @@ class CodeDevelopmentTeam:
             self.workspace["refined_requirements"] = pm_result
             print(f"\nRefined Requirements:\n{pm_result}\n")
             
+            # Save the refined requirements to the workspace
+            with open(os.path.join(workspace_dir, "requirements.md"), 'w') as f:
+                f.write(pm_result)
+            
             # Step 2: Architect creates high-level design
             print("\n--- Step 2: Architect creating high-level design ---")
             arch_result = self.architect.run(
@@ -578,8 +690,9 @@ class CodeDevelopmentTeam:
             self.process_clarification_requests()
             
             # Update workspace with high-level design
-            if os.path.exists('docs/high_level_design.md'):
-                with open('docs/high_level_design.md', 'r') as f:
+            high_level_design_path = os.path.join(workspace_dir, 'docs/high_level_design.md')
+            if os.path.exists(high_level_design_path):
+                with open(high_level_design_path, 'r') as f:
                     self.workspace["design_docs"]["high_level_design"] = f.read()
             
             print(f"\nHigh-Level Architecture Design Complete\n")
@@ -612,13 +725,14 @@ class CodeDevelopmentTeam:
             
             # Update workspace with detailed design documents
             design_docs = {}
-            if os.path.exists('docs'):
-                for root, dirs, files in os.walk('docs'):
+            docs_dir = os.path.join(workspace_dir, 'docs')
+            if os.path.exists(docs_dir):
+                for root, dirs, files in os.walk(docs_dir):
                     for file in files:
                         if file.endswith('.md'):
                             file_path = os.path.join(root, file)
                             with open(file_path, 'r') as f:
-                                relative_path = os.path.relpath(file_path, 'docs')
+                                relative_path = os.path.relpath(file_path, docs_dir)
                                 design_docs[relative_path] = f.read()
             
             self.workspace["design_docs"].update(design_docs)
@@ -634,6 +748,7 @@ class CodeDevelopmentTeam:
                 "Read these documents using the read_code tool before implementation.\n\n"
                 "Save each file using the save_code tool. Focus on clean, efficient, and well-documented code.\n"
                 "Follow the interface definitions exactly as specified in the design documents.\n\n"
+                "Save implementation files in the 'src' directory.\n\n"
                 "If you need any clarification about the requirements or design, use the request_clarification tool.\n\n"
                 "You can use the following libraries in your code: os, os.path, re, datetime, json, math, sys, "
                 "time, random, statistics, collections, itertools, typing, inspect, unicodedata, queue, stat."
@@ -644,15 +759,15 @@ class CodeDevelopmentTeam:
             
             # Update workspace with code files (read from disk)
             code_files = {}
-            for root, dirs, files in os.walk('.'):
-                if 'docs' in root or '.git' in root:  # Skip docs and git directories
-                    continue
-                for file in files:
-                    if file.endswith('.py') and not file.startswith('test_'):
-                        file_path = os.path.join(root, file)
-                        with open(file_path, 'r') as f:
-                            relative_path = os.path.relpath(file_path, '.')
-                            code_files[relative_path] = f.read()
+            src_dir = os.path.join(workspace_dir, 'src')
+            if os.path.exists(src_dir):
+                for root, dirs, files in os.walk(src_dir):
+                    for file in files:
+                        if file.endswith('.py') and not file.startswith('test_'):
+                            file_path = os.path.join(root, file)
+                            with open(file_path, 'r') as f:
+                                relative_path = os.path.relpath(file_path, workspace_dir)
+                                code_files[relative_path] = f.read()
             
             self.workspace["code_files"] = code_files
             print(f"\nCode Implementation Complete\n")
@@ -668,6 +783,7 @@ class CodeDevelopmentTeam:
                 "Read these documents and code files using the read_code tool before creating tests.\n\n"
                 "Save each test file using the save_code tool. Use unittest or pytest framework.\n"
                 "Make sure test file names start with 'test_'.\n"
+                "Save test files in the 'tests' directory.\n"
                 "Ensure you test all interfaces defined in the interface definitions document.\n\n"
                 "If you need any clarification about the requirements, design, or code, use the request_clarification tool.\n\n"
                 "You can use the following libraries in your code: os, os.path, re, datetime, json, math, sys, "
@@ -679,14 +795,25 @@ class CodeDevelopmentTeam:
             
             # Update workspace with test files (read from disk)
             test_files = {}
-            for root, dirs, files in os.walk('.'):
-                if 'docs' in root or '.git' in root:  # Skip docs and git directories
+            tests_dir = os.path.join(workspace_dir, 'tests')
+            if os.path.exists(tests_dir):
+                for root, dirs, files in os.walk(tests_dir):
+                    for file in files:
+                        if file.startswith('test_') and file.endswith('.py'):
+                            file_path = os.path.join(root, file)
+                            with open(file_path, 'r') as f:
+                                relative_path = os.path.relpath(file_path, workspace_dir)
+                                test_files[relative_path] = f.read()
+            
+            # Also check for test files in other directories
+            for root, dirs, files in os.walk(workspace_dir):
+                if 'docs' in root:  # Skip docs directory
                     continue
                 for file in files:
                     if file.startswith('test_') and file.endswith('.py'):
                         file_path = os.path.join(root, file)
                         with open(file_path, 'r') as f:
-                            relative_path = os.path.relpath(file_path, '.')
+                            relative_path = os.path.relpath(file_path, workspace_dir)
                             test_files[relative_path] = f.read()
             
             self.workspace["test_files"] = test_files
@@ -719,6 +846,11 @@ class CodeDevelopmentTeam:
             self.process_clarification_requests()
             
             self.workspace["review_comments"] = review_result
+            
+            # Save review comments to the workspace
+            with open(os.path.join(workspace_dir, "review_comments.md"), 'w') as f:
+                f.write(review_result)
+                
             print(f"\nCode Review Complete\n")
             
             # Step 7: Iterate on feedback if needed
@@ -738,9 +870,10 @@ class CodeDevelopmentTeam:
                 self.process_clarification_requests()
                 
                 # Update workspace with revised code files
-                for file_path in self.workspace["code_files"].keys():
-                    if os.path.exists(file_path):
-                        with open(file_path, 'r') as f:
+                for file_path in list(self.workspace["code_files"].keys()):
+                    full_path = os.path.join(workspace_dir, file_path)
+                    if os.path.exists(full_path):
+                        with open(full_path, 'r') as f:
                             self.workspace["code_files"][file_path] = f.read()
                 
                 print(f"\nCode Updates Complete\n")
@@ -770,7 +903,27 @@ class CodeDevelopmentTeam:
             self.process_clarification_requests()
             
             self.workspace["approval_status"] = approval_result
+            
+            # Save approval status to the workspace
+            with open(os.path.join(workspace_dir, "approval_status.md"), 'w') as f:
+                f.write(approval_result)
+                
             print(f"\nApproval Decision Complete\n")
+            
+            # Create a summary file
+            summary = {
+                "requirement": requirement,
+                "workspace_dir": workspace_dir,
+                "refined_requirements": self.workspace.get("refined_requirements", ""),
+                "design_docs": list(self.workspace.get("design_docs", {}).keys()),
+                "code_files": list(self.workspace.get("code_files", {}).keys()),
+                "test_files": list(self.workspace.get("test_files", {}).keys()),
+                "approval_status": self.workspace.get("approval_status", ""),
+                "timestamp": datetime.datetime.now().isoformat()
+            }
+            
+            with open(os.path.join(workspace_dir, "project_summary.json"), 'w') as f:
+                json.dump(summary, f, indent=2)
             
             return self.workspace
             
@@ -823,6 +976,7 @@ def main():
                 
                 print("\n=== Code Development Complete ===")
                 print(f"\nApproval Status: {result.get('approval_status', 'Unknown')}")
+                print(f"\nWorkspace Directory: {result.get('workspace_dir', 'Unknown')}")
                 
                 print("\nDesign documents created:")
                 for filename in result.get("design_docs", {}).keys():
@@ -840,14 +994,6 @@ def main():
                     print("\nClarifications addressed during development:")
                     for i, clarification in enumerate(result.get("clarifications", [])):
                         print(f"- {i+1}. From {clarification['agent_name']}: {clarification['question']}")
-                
-                print("\nWould you like to save a summary of this development session? (y/n)")
-                save_summary = input("> ").lower()
-                if save_summary == 'y':
-                    summary_file = f"dev_summary_{int(time.time())}.json"
-                    with open(summary_file, 'w') as f:
-                        json.dump(result, f, indent=2)
-                    print(f"Summary saved to {summary_file}")
                 
             except KeyboardInterrupt:
                 print("\nOperation cancelled.")
