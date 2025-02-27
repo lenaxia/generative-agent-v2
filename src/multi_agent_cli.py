@@ -124,6 +124,17 @@ def current_time() -> str:
     from datetime import datetime
     return f"Current time: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}"
 
+@tool
+def get_user_input(prompt: str) -> str:
+    """
+    Gets input from the user with the given prompt.
+    
+    Args:
+        prompt: The prompt to display to the user.
+    """
+    # This will be replaced with the actual implementation in MultiAgentSystem
+    return "This is a placeholder. The actual implementation will get user input."
+
 # Create a proper summarize_text tool
 class SummarizeTextTool:
     """Tool for summarizing text using an LLM."""
@@ -178,6 +189,7 @@ class MultiAgentSystem:
             verbose: Whether to enable verbose output.
         """
         self.verbose = verbose
+        self.user_input_queue = []
         
         # Set up the model
         model_kwargs = {}
@@ -225,44 +237,57 @@ class MultiAgentSystem:
     def create_specialized_agents(self):
         """Create the specialized agents with their specific tools."""
         
+        # Create the user input tool with our implementation
+        def user_input_impl(prompt: str) -> str:
+            """Implementation of the user input tool."""
+            print(f"\n[Agent is requesting input] {prompt}")
+            user_response = input("Your response: ")
+            return f"User response: {user_response}"
+            
+        get_user_input.forward = user_input_impl
+        
         # Research Agent - handles web searches and information gathering
         self.research_agent = CodeAgent(
-            tools=[DuckDuckGoSearchTool()],
+            tools=[DuckDuckGoSearchTool(), get_user_input],
             model=self.model,
             name="research_agent",
             description="Performs web searches and gathers information from the internet.",
             verbosity_level=2 if self.verbose else 1,
-            max_steps=5
+            max_steps=5,
+            additional_authorized_imports=["datetime", "re", "math"]
         )
         
         # Math Agent - handles calculations and mathematical operations
         self.math_agent = CodeAgent(
-            tools=[calculator],
+            tools=[calculator, get_user_input],
             model=self.model,
             name="math_agent",
             description="Performs mathematical calculations and solves math problems.",
             verbosity_level=2 if self.verbose else 1,
-            max_steps=3
+            max_steps=3,
+            additional_authorized_imports=["math", "statistics"]
         )
         
         # File Agent - handles file operations
         self.file_agent = CodeAgent(
-            tools=[file_reader, file_writer],
+            tools=[file_reader, file_writer, get_user_input],
             model=self.model,
             name="file_agent",
             description="Reads from and writes to files on the system.",
             verbosity_level=2 if self.verbose else 1,
-            max_steps=3
+            max_steps=3,
+            additional_authorized_imports=["os.path", "re"]
         )
         
         # Utility Agent - handles system information and utilities
         self.utility_agent = CodeAgent(
-            tools=[system_info, current_time],
+            tools=[system_info, current_time, get_user_input],
             model=self.model,
             name="utility_agent",
             description="Provides system information and utility functions.",
             verbosity_level=2 if self.verbose else 1,
-            max_steps=2
+            max_steps=2,
+            additional_authorized_imports=["datetime"]
         )
         
         # Create the actual summarize_text tool with our model
@@ -271,12 +296,13 @@ class MultiAgentSystem:
         
         # Text Processing Agent - handles text summarization and analysis
         self.text_agent = CodeAgent(
-            tools=[summarize_text],
+            tools=[summarize_text, get_user_input],
             model=self.model,
             name="text_agent",
             description="Processes and analyzes text, including summarization.",
             verbosity_level=2 if self.verbose else 1,
-            max_steps=3
+            max_steps=3,
+            additional_authorized_imports=["re"]
         )
         
         self.specialized_agents = [
@@ -290,13 +316,14 @@ class MultiAgentSystem:
     def create_supervisor_agent(self):
         """Create the supervisor agent that manages the specialized agents."""
         self.supervisor = CodeAgent(
-            tools=[],
+            tools=[get_user_input],
             model=self.model,
             managed_agents=self.specialized_agents,
             name="supervisor",
             description="Coordinates multiple specialized agents to solve complex tasks.",
             verbosity_level=2 if self.verbose else 1,
-            max_steps=10
+            max_steps=10,
+            additional_authorized_imports=["datetime", "re", "math"]
         )
     
     def process_query(self, query: str) -> str:
