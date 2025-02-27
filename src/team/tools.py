@@ -10,6 +10,7 @@ import re
 import logging
 import tempfile
 import difflib
+import glob
 from typing import List, Dict, Any, Optional
 
 try:
@@ -117,8 +118,14 @@ def patch_file(filename: str, patch_content: str) -> str:
         # Create full path with workspace directory
         full_path = os.path.join(workspace_dir, filename)
         
+        # If file doesn't exist at the exact path, try to find it
         if not os.path.exists(full_path):
-            return f"Error: File {full_path} does not exist"
+            # Try to find the file in common directories
+            found_path = find_file(filename, workspace_dir)
+            if found_path:
+                full_path = found_path
+            else:
+                return f"Error: File {filename} does not exist in workspace {workspace_dir}"
             
         # Read the original file
         with open(full_path, 'r') as file:
@@ -154,8 +161,14 @@ def edit_file_section(filename: str, start_marker: str, end_marker: str, new_con
         # Create full path with workspace directory
         full_path = os.path.join(workspace_dir, filename)
         
+        # If file doesn't exist at the exact path, try to find it
         if not os.path.exists(full_path):
-            return f"Error: File {full_path} does not exist"
+            # Try to find the file in common directories
+            found_path = find_file(filename, workspace_dir)
+            if found_path:
+                full_path = found_path
+            else:
+                return f"Error: File {filename} does not exist in workspace {workspace_dir}"
             
         # Read the original file
         with open(full_path, 'r') as file:
@@ -191,13 +204,52 @@ def read_code(filename: str) -> str:
         # Create full path with workspace directory
         full_path = os.path.join(workspace_dir, filename)
         
+        # If file doesn't exist at the exact path, try to find it
         if not os.path.exists(full_path):
-            return f"File {full_path} does not exist"
+            # Try to find the file in common directories
+            found_path = find_file(filename, workspace_dir)
+            if found_path:
+                full_path = found_path
+                logger.info(f"Found file at alternative location: {full_path}")
+            else:
+                return f"File {filename} does not exist in workspace {workspace_dir}"
+        
         with open(full_path, 'r') as file:
             content = file.read()
         return f"Content of {full_path}:\n{content}"
     except Exception as e:
         return f"Error reading file: {str(e)}"
+
+def find_file(filename, workspace_dir):
+    """
+    Find a file in the workspace directory based on a filename.
+    
+    Args:
+        filename: Filename to search for
+        workspace_dir: The workspace directory to search in
+        
+    Returns:
+        The full path to the file if found, None otherwise
+    """
+    # First check common directories
+    common_dirs = ['', 'docs', 'src', 'tests']
+    for directory in common_dirs:
+        path = os.path.join(workspace_dir, directory, filename)
+        if os.path.exists(path):
+            return path
+    
+    # If not found in common directories, do a more exhaustive search
+    for root, dirs, files in os.walk(workspace_dir):
+        if filename in files:
+            return os.path.join(root, filename)
+    
+    # Try a glob pattern search for partial matches
+    pattern = os.path.join(workspace_dir, '**', f'*{filename}*')
+    matches = glob.glob(pattern, recursive=True)
+    if matches:
+        return matches[0]
+        
+    return None
 
 @tool
 def read_file_section(filename: str, start_line: int = None, end_line: int = None, max_lines: int = 200) -> str:
@@ -217,8 +269,15 @@ def read_file_section(filename: str, start_line: int = None, end_line: int = Non
         # Create full path with workspace directory
         full_path = os.path.join(workspace_dir, filename)
         
+        # If file doesn't exist at the exact path, try to find it
         if not os.path.exists(full_path):
-            return f"File {full_path} does not exist"
+            # Try to find the file in common directories
+            found_path = find_file(filename, workspace_dir)
+            if found_path:
+                full_path = found_path
+                logger.info(f"Found file at alternative location: {full_path}")
+            else:
+                return f"File {filename} does not exist in workspace {workspace_dir}"
             
         # Read the file content
         with open(full_path, 'r') as file:
@@ -290,7 +349,27 @@ def run_tests(test_file: str, code_file: str = None) -> str:
         
         # Create full paths with workspace directory
         test_file_path = os.path.join(workspace_dir, test_file)
-        code_file_path = os.path.join(workspace_dir, code_file) if code_file else None
+        
+        # If test file doesn't exist at the exact path, try to find it
+        if not os.path.exists(test_file_path):
+            found_path = find_file(test_file, workspace_dir)
+            if found_path:
+                test_file_path = found_path
+                logger.info(f"Found test file at alternative location: {test_file_path}")
+            else:
+                return f"Test file {test_file} does not exist in workspace {workspace_dir}"
+        
+        # Handle code file if provided
+        code_file_path = None
+        if code_file:
+            code_file_path = os.path.join(workspace_dir, code_file)
+            if not os.path.exists(code_file_path):
+                found_path = find_file(code_file, workspace_dir)
+                if found_path:
+                    code_file_path = found_path
+                    logger.info(f"Found code file at alternative location: {code_file_path}")
+                else:
+                    return f"Code file {code_file} does not exist in workspace {workspace_dir}"
         
         # Create a temporary directory for test execution
         with tempfile.TemporaryDirectory() as temp_dir:
@@ -415,6 +494,15 @@ def execute_code(code_file: str, args: str = "") -> str:
         
         # Create full path with workspace directory
         full_path = os.path.join(workspace_dir, code_file)
+        
+        # If file doesn't exist at the exact path, try to find it
+        if not os.path.exists(full_path):
+            found_path = find_file(code_file, workspace_dir)
+            if found_path:
+                full_path = found_path
+                logger.info(f"Found code file at alternative location: {full_path}")
+            else:
+                return f"Code file {code_file} does not exist in workspace {workspace_dir}"
         
         result = subprocess.run(
             [sys.executable, full_path] + args.split(),

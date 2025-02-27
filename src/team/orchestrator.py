@@ -11,6 +11,7 @@ import logging
 import datetime
 import uuid
 import json
+import glob
 
 from smolagents import CodeAgent, LiteLLMModel
 
@@ -226,6 +227,44 @@ class CodeDevelopmentTeam:
                 
                 print(f"\nClarification provided: {clarification}\n")
     
+    def find_file(self, partial_path, workspace_dir):
+        """
+        Find a file in the workspace directory based on a partial path.
+        
+        Args:
+            partial_path: Partial path or filename to search for
+            workspace_dir: The workspace directory to search in
+            
+        Returns:
+            The full path to the file if found, None otherwise
+        """
+        # First try the exact path
+        full_path = os.path.join(workspace_dir, partial_path)
+        if os.path.exists(full_path):
+            return full_path
+            
+        # If not found, try to find the file by name in common directories
+        filename = os.path.basename(partial_path)
+        
+        # Search in common directories
+        for search_dir in ['', 'docs', 'src', 'tests']:
+            search_path = os.path.join(workspace_dir, search_dir, filename)
+            if os.path.exists(search_path):
+                return search_path
+                
+        # If still not found, do a more exhaustive search
+        for root, dirs, files in os.walk(workspace_dir):
+            if filename in files:
+                return os.path.join(root, filename)
+                
+        # Try a glob pattern search for partial matches
+        pattern = os.path.join(workspace_dir, '**', f'*{filename}*')
+        matches = glob.glob(pattern, recursive=True)
+        if matches:
+            return matches[0]
+            
+        return None
+    
     def develop_code(self, requirement: str) -> dict:
         """
         Run the full code development process with the team.
@@ -312,7 +351,7 @@ class CodeDevelopmentTeam:
                         if file.endswith('.md'):
                             file_path = os.path.join(root, file)
                             with open(file_path, 'r') as f:
-                                relative_path = os.path.relpath(file_path, docs_dir)
+                                relative_path = os.path.relpath(file_path, workspace_dir)
                                 design_docs[relative_path] = f.read()
             
             self.workspace["design_docs"] = design_docs
