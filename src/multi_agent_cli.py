@@ -135,6 +135,27 @@ def get_user_input(prompt: str) -> str:
     # This will be replaced with the actual implementation in MultiAgentSystem
     return "This is a placeholder. The actual implementation will get user input."
 
+@tool
+def list_directory(path: str = ".") -> str:
+    """
+    Lists files and directories at the specified path.
+    
+    Args:
+        path: The directory path to list (defaults to current directory)
+    """
+    try:
+        # Basic path sanitization
+        path = os.path.normpath(path)
+        
+        # Prevent directory traversal attacks
+        if ".." in path:
+            return "Error: Path cannot contain '..' for security reasons"
+            
+        files = os.listdir(path)
+        return f"Files in {path}:\n" + "\n".join(files)
+    except Exception as e:
+        return f"Error listing directory: {str(e)}"
+
 # Create a proper summarize_text tool
 class SummarizeTextTool:
     """Tool for summarizing text using an LLM."""
@@ -254,7 +275,7 @@ class MultiAgentSystem:
             description="Performs web searches and gathers information from the internet.",
             verbosity_level=2 if self.verbose else 1,
             max_steps=5,
-            additional_authorized_imports=["datetime", "re", "math"]
+            additional_authorized_imports=["datetime", "re", "math", "os"]
         )
         
         # Math Agent - handles calculations and mathematical operations
@@ -270,24 +291,24 @@ class MultiAgentSystem:
         
         # File Agent - handles file operations
         self.file_agent = CodeAgent(
-            tools=[file_reader, file_writer, get_user_input],
+            tools=[file_reader, file_writer, get_user_input, list_directory],
             model=self.model,
             name="file_agent",
-            description="Reads from and writes to files on the system.",
+            description="Reads from and writes to files on the system and lists directory contents.",
             verbosity_level=2 if self.verbose else 1,
             max_steps=3,
-            additional_authorized_imports=["os.path", "re"]
+            additional_authorized_imports=["os", "os.path", "re"]
         )
         
         # Utility Agent - handles system information and utilities
         self.utility_agent = CodeAgent(
-            tools=[system_info, current_time, get_user_input],
+            tools=[system_info, current_time, get_user_input, list_directory],
             model=self.model,
             name="utility_agent",
             description="Provides system information and utility functions.",
             verbosity_level=2 if self.verbose else 1,
             max_steps=2,
-            additional_authorized_imports=["datetime"]
+            additional_authorized_imports=["datetime", "os"]
         )
         
         # Create the actual summarize_text tool with our model
@@ -296,13 +317,13 @@ class MultiAgentSystem:
         
         # Text Processing Agent - handles text summarization and analysis
         self.text_agent = CodeAgent(
-            tools=[summarize_text, get_user_input],
+            tools=[summarize_text, get_user_input, file_reader],
             model=self.model,
             name="text_agent",
             description="Processes and analyzes text, including summarization.",
             verbosity_level=2 if self.verbose else 1,
             max_steps=3,
-            additional_authorized_imports=["re"]
+            additional_authorized_imports=["re", "os"]
         )
         
         self.specialized_agents = [
@@ -316,14 +337,14 @@ class MultiAgentSystem:
     def create_supervisor_agent(self):
         """Create the supervisor agent that manages the specialized agents."""
         self.supervisor = CodeAgent(
-            tools=[get_user_input],
+            tools=[get_user_input, list_directory],
             model=self.model,
             managed_agents=self.specialized_agents,
             name="supervisor",
             description="Coordinates multiple specialized agents to solve complex tasks.",
             verbosity_level=2 if self.verbose else 1,
             max_steps=10,
-            additional_authorized_imports=["datetime", "re", "math"]
+            additional_authorized_imports=["datetime", "re", "math", "os", "os.path"]
         )
     
     def process_query(self, query: str) -> str:
