@@ -238,6 +238,18 @@ def create_diagram(diagram_name: str, diagram_code: str) -> str:
     except Exception as e:
         return f"Error creating diagram: {str(e)}"
 
+@tool
+def request_clarification(question: str, agent_name: str) -> str:
+    """
+    Requests clarification from the Product Manager about requirements or specifications.
+    
+    Args:
+        question: The question or clarification request
+        agent_name: The name of the agent requesting clarification
+    """
+    # This will be replaced with the actual implementation in CodeDevelopmentTeam
+    return "This is a placeholder. The actual implementation will handle clarification requests."
+
 class CodeDevelopmentTeam:
     def __init__(self, model_id: str = None, api_key: str = None, verbose: bool = False):
         """
@@ -250,6 +262,7 @@ class CodeDevelopmentTeam:
         """
         self.verbose = verbose
         self.workspace = {}  # Shared workspace for the team
+        self.clarification_queue = []  # Queue for clarification requests
         
         # Set up the model
         model_kwargs = {}
@@ -303,8 +316,21 @@ class CodeDevelopmentTeam:
             
         get_user_input.forward = user_input_impl
         
+        # Create the clarification request tool with our implementation
+        def request_clarification_impl(question, agent_name):
+            """Implementation of the clarification request tool."""
+            self.clarification_queue.append({
+                "question": question,
+                "agent_name": agent_name,
+                "status": "pending"
+            })
+            print(f"\n[{agent_name} is requesting clarification] {question}")
+            return f"Clarification request submitted. The Product Manager will address this soon."
+            
+        request_clarification.forward = request_clarification_impl
+        
         # Common tools for all agents
-        common_tools = [get_user_input, read_code, list_files]
+        common_tools = [get_user_input, read_code, list_files, request_clarification]
         
         # Common authorized imports for all agents
         common_imports = ["os", "os.path", "re", "datetime", "json", "math", "sys"]
@@ -397,6 +423,42 @@ class CodeDevelopmentTeam:
             self.approver
         ]
     
+    def process_clarification_requests(self):
+        """Process any pending clarification requests by asking the Product Manager."""
+        if not self.clarification_queue:
+            return
+            
+        print("\n--- Processing Clarification Requests ---")
+        
+        # Process each pending request
+        for i, request in enumerate(self.clarification_queue):
+            if request["status"] == "pending":
+                print(f"\nProcessing clarification request from {request['agent_name']}: {request['question']}")
+                
+                # Ask the Product Manager to address the clarification
+                clarification = self.product_manager.run(
+                    f"You are the Product Manager. The {request['agent_name']} has requested clarification:\n\n"
+                    f"{request['question']}\n\n"
+                    "Please provide a detailed response. If you need more information from the user, "
+                    "use the get_user_input tool to ask them directly."
+                )
+                
+                # Update the request status and response
+                self.clarification_queue[i]["status"] = "resolved"
+                self.clarification_queue[i]["response"] = clarification
+                
+                # Add the clarification to the workspace
+                if "clarifications" not in self.workspace:
+                    self.workspace["clarifications"] = []
+                    
+                self.workspace["clarifications"].append({
+                    "question": request["question"],
+                    "agent_name": request["agent_name"],
+                    "response": clarification
+                })
+                
+                print(f"\nClarification provided: {clarification}\n")
+    
     def develop_code(self, requirement: str) -> Dict[str, Any]:
         """
         Run the full code development process with the team.
@@ -417,8 +479,12 @@ class CodeDevelopmentTeam:
             "code_files": {},
             "test_files": {},
             "review_comments": [],
-            "approval_status": "Not Started"
+            "approval_status": "Not Started",
+            "clarifications": []
         }
+        
+        # Reset clarification queue
+        self.clarification_queue = []
         
         try:
             # Step 1: Product Manager refines requirements
@@ -426,7 +492,7 @@ class CodeDevelopmentTeam:
             pm_result = self.product_manager.run(
                 f"You are the Product Manager. Analyze and refine these requirements: {requirement}\n"
                 "Create a clear, detailed specification that the development team can work from.\n"
-                "Ask the user for any clarifications needed."
+                "Ask the user for any clarifications needed using the get_user_input tool."
             )
             self.workspace["refined_requirements"] = pm_result
             print(f"\nRefined Requirements:\n{pm_result}\n")
@@ -442,8 +508,12 @@ class CodeDevelopmentTeam:
                 "4. System constraints and considerations\n"
                 "5. High-level data flow\n\n"
                 "Save your design as 'docs/high_level_design.md' using the save_code tool.\n\n"
-                "Also create an architecture diagram using the create_diagram tool. Use PlantUML or Mermaid syntax."
+                "Also create an architecture diagram using the create_diagram tool. Use PlantUML or Mermaid syntax.\n\n"
+                "If you need any clarification about the requirements, use the request_clarification tool."
             )
+            
+            # Process any clarification requests
+            self.process_clarification_requests()
             
             # Update workspace with high-level design
             if os.path.exists('docs/high_level_design.md'):
@@ -465,8 +535,12 @@ class CodeDevelopmentTeam:
                 "4. Component interaction diagrams using the create_diagram tool\n\n"
                 "For each component identified in the high-level design, create a separate component design document\n"
                 "in the format 'docs/components/component_name.md'.\n\n"
-                "Make sure all interfaces are explicitly defined with proper typing information."
+                "Make sure all interfaces are explicitly defined with proper typing information.\n\n"
+                "If you need any clarification about the requirements or high-level design, use the request_clarification tool."
             )
+            
+            # Process any clarification requests
+            self.process_clarification_requests()
             
             # Update workspace with detailed design documents
             design_docs = {}
@@ -491,8 +565,12 @@ class CodeDevelopmentTeam:
                 f"{', '.join(self.workspace['design_docs'].keys())}\n\n"
                 "Read these documents using the read_code tool before implementation.\n\n"
                 "Save each file using the save_code tool. Focus on clean, efficient, and well-documented code.\n"
-                "Follow the interface definitions exactly as specified in the design documents."
+                "Follow the interface definitions exactly as specified in the design documents.\n\n"
+                "If you need any clarification about the requirements or design, use the request_clarification tool."
             )
+            
+            # Process any clarification requests
+            self.process_clarification_requests()
             
             # Update workspace with code files (read from disk)
             code_files = {}
@@ -520,8 +598,12 @@ class CodeDevelopmentTeam:
                 "Read these documents and code files using the read_code tool before creating tests.\n\n"
                 "Save each test file using the save_code tool. Use unittest or pytest framework.\n"
                 "Make sure test file names start with 'test_'.\n"
-                "Ensure you test all interfaces defined in the interface definitions document."
+                "Ensure you test all interfaces defined in the interface definitions document.\n\n"
+                "If you need any clarification about the requirements, design, or code, use the request_clarification tool."
             )
+            
+            # Process any clarification requests
+            self.process_clarification_requests()
             
             # Update workspace with test files (read from disk)
             test_files = {}
@@ -555,8 +637,13 @@ class CodeDevelopmentTeam:
                 "4. Test coverage\n"
                 "5. Adherence to requirements and design\n"
                 "6. Conformance to interface definitions\n"
-                "Run tests if needed to verify functionality."
+                "Run tests if needed to verify functionality.\n\n"
+                "If you need any clarification about the requirements, design, or implementation, use the request_clarification tool."
             )
+            
+            # Process any clarification requests
+            self.process_clarification_requests()
+            
             self.workspace["review_comments"] = review_result
             print(f"\nCode Review Complete\n")
             
@@ -567,8 +654,12 @@ class CodeDevelopmentTeam:
                     f"You are the Coder. Address the review feedback:\n\n"
                     f"Review Comments: {self.workspace['review_comments']}\n\n"
                     "Update the code files as needed and save them using the save_code tool.\n"
-                    "Make sure your changes still conform to the interface definitions in the design documents."
+                    "Make sure your changes still conform to the interface definitions in the design documents.\n\n"
+                    "If you need any clarification about the review comments, use the request_clarification tool."
                 )
+                
+                # Process any clarification requests
+                self.process_clarification_requests()
                 
                 # Update workspace with revised code files
                 for file_path in self.workspace["code_files"].keys():
@@ -593,8 +684,13 @@ class CodeDevelopmentTeam:
                 "1. Approve the code as-is\n"
                 "2. Approve with minor comments\n"
                 "3. Request specific changes before approval\n"
-                "Run tests and execute code if needed to verify functionality."
+                "Run tests and execute code if needed to verify functionality.\n\n"
+                "If you need any final clarifications, use the request_clarification tool."
             )
+            
+            # Process any clarification requests
+            self.process_clarification_requests()
+            
             self.workspace["approval_status"] = approval_result
             print(f"\nApproval Decision Complete\n")
             
@@ -661,6 +757,11 @@ def main():
                 print("\nTest files created:")
                 for filename in result.get("test_files", {}).keys():
                     print(f"- {filename}")
+                
+                if result.get("clarifications"):
+                    print("\nClarifications addressed during development:")
+                    for i, clarification in enumerate(result.get("clarifications", [])):
+                        print(f"- {i+1}. From {clarification['agent_name']}: {clarification['question']}")
                 
                 print("\nWould you like to save a summary of this development session? (y/n)")
                 save_summary = input("> ").lower()
