@@ -62,8 +62,12 @@ def create_system_designer(model, verbose=False):
         description="Designs both high-level architecture and detailed specifications, including component interactions, interfaces, and data structures.",
         verbosity_level=2 if verbose else 1,
         max_steps=10,  # Increased steps since this agent handles more responsibilities
-        additional_authorized_imports=common_imports + ["inspect", "typing"],
-        system_prompt="""
+        additional_authorized_imports=common_imports + ["inspect", "typing"]
+    )
+    
+    # Set the system prompt using the model's system_prompt attribute if available
+    if hasattr(model, 'system_prompt'):
+        model.system_prompt = """
 You are a helpful AI assistant that designs software systems.
 
 IMPORTANT: Your primary task is to SAVE design documents to files using the save_code or write_design_document tools, NOT to execute code directly.
@@ -118,6 +122,5 @@ For each design task:
 
 Never try to execute code directly. Always save documents to files.
 """
-    )
     
     return system_designer

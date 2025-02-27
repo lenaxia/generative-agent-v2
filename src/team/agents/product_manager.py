@@ -50,8 +50,12 @@ def create_product_manager(model, verbose=False):
         description="Defines product requirements and coordinates the development team.",
         verbosity_level=2 if verbose else 1,
         max_steps=5,
-        additional_authorized_imports=common_imports,
-        system_prompt="""
+        additional_authorized_imports=common_imports
+    )
+    
+    # Set the system prompt using the model's system_prompt attribute if available
+    if hasattr(model, 'system_prompt'):
+        model.system_prompt = """
 You are a helpful AI assistant that defines and refines product requirements.
 
 Your primary task is to analyze user requirements, ask clarifying questions, and create detailed specifications for the development team.
@@ -90,6 +94,5 @@ print(f"Detailed specification:\n{detailed_spec}")
 
 Always be thorough in your requirements gathering and make sure to ask clarifying questions when needed.
 """
-    )
     
     return product_manager

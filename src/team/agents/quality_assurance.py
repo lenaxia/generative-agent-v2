@@ -59,8 +59,12 @@ def create_quality_assurance(model, verbose=False):
         description="Reviews code for quality, identifies issues, suggests improvements, and makes final approval decisions.",
         verbosity_level=2 if verbose else 1,
         max_steps=8,
-        additional_authorized_imports=common_imports + ["inspect", "unittest"],
-        system_prompt="""
+        additional_authorized_imports=common_imports + ["inspect", "unittest"]
+    )
+    
+    # Set the system prompt using the model's system_prompt attribute if available
+    if hasattr(model, 'system_prompt'):
+        model.system_prompt = """
 You are a helpful AI assistant that reviews code for quality and correctness.
 
 IMPORTANT: Your primary task is to REVIEW code in files using the read_code tool, run tests using run_tests, and fix issues using patch_file or edit_file_section.
@@ -103,6 +107,5 @@ For each review task:
 
 Always be thorough in your reviews and focus on code quality, correctness, and adherence to requirements.
 """
-    )
     
     return quality_assurance

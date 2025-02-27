@@ -82,6 +82,10 @@ class CodeDevelopmentTeam:
             
         self.model = LiteLLMModel(**model_kwargs)
         
+        # Add pre-execution hook to the model to check for code execution
+        if hasattr(self.model, 'pre_execution_hook'):
+            self.model.pre_execution_hook = self._pre_execution_hook
+        
         # Set up tool implementations
         self._setup_tool_implementations()
         
@@ -89,6 +93,26 @@ class CodeDevelopmentTeam:
         self.create_team_agents()
         
         logger.info(f"Code Development Team initialized with model: {model_kwargs.get('model_id')}")
+    
+    def _pre_execution_hook(self, code: str) -> bool:
+        """
+        Check if code is trying to define classes or large code blocks.
+        
+        Args:
+            code: The code to check
+            
+        Returns:
+            True if the code should be executed, False otherwise
+        """
+        # Check if code is defining classes or large implementations
+        if (code.strip().startswith("class ") or 
+            len(code.strip().split("\n")) > 10 or
+            "def __init__" in code):
+            
+            logger.warning("Attempting to execute code that should be saved to a file.")
+            logger.warning("Please use save_code('src/filename.py', '''your code''') instead.")
+            return False
+        return True
         
     def _setup_tool_implementations(self):
         """Set up the implementations for the tools."""
@@ -193,6 +217,41 @@ class CodeDevelopmentTeam:
             self.developer,
             self.quality_assurance
         ]
+        
+        # Add step callbacks to track file saving
+        for agent in self.team_agents:
+            if hasattr(agent, 'step_callbacks'):
+                agent.step_callbacks.append(self._check_file_saving)
+    
+    def _check_file_saving(self, memory_step, agent):
+        """
+        Check if save_code was called in this step and provide reminders if needed.
+        
+        Args:
+            memory_step: The memory step
+            agent: The agent
+            
+        Returns:
+            A reminder message if needed, None otherwise
+        """
+        # Initialize saved_files attribute if it doesn't exist
+        if not hasattr(agent, 'saved_files'):
+            agent.saved_files = set()
+            
+        # Check if save_code was called in this step
+        if hasattr(memory_step, 'action') and "save_code" in memory_step.action:
+            # Extract filename from the action
+            import re
+            match = re.search(r'save_code\([\'"]([^\'"]+)[\'"]', memory_step.action)
+            if match:
+                filename = match.group(1)
+                agent.saved_files.add(filename)
+        
+        # If we've done several steps without saving files, remind the agent
+        if hasattr(memory_step, 'step_number') and memory_step.step_number > 3 and not agent.saved_files:
+            return "REMINDER: You should be saving your code to files using the save_code tool, not executing it directly."
+        
+        return None
     
     def process_clarification_requests(self):
         """Process any pending clarification requests by asking the Product Manager."""
@@ -333,236 +392,4 @@ class CodeDevelopmentTeam:
                 "3. Detailed interface definitions with method signatures\n"
                 "4. Data structure definitions with types\n"
                 "5. Component interaction diagrams\n\n"
-                "Save your high-level design as 'docs/high_level_design.md' using the save_code tool.\n"
-                "Save your detailed design as 'docs/detailed_design.md'.\n"
-                "Create interface definitions in 'docs/interface_definitions.md'.\n"
-                "For each major component, create a separate component design document.\n\n"
-                "Create diagrams using the create_diagram tool with PlantUML or Mermaid syntax.\n\n"
-                "For longer documents, use save_code_part or write_design_document_part to split them.\n"
-                "Use the estimate_token_count tool to ensure your documents don't exceed token limits.\n\n"
-                "If you need any clarification about the requirements, use the request_clarification tool.\n\n"
-                "You can use the following libraries in your code: os, os.path, re, datetime, json, math, sys, "
-                "time, random, statistics, collections, itertools, typing, inspect, unicodedata, queue, stat."
-            )
-            
-            # Process any clarification requests
-            self.process_clarification_requests()
-            
-            # Update workspace with design documents
-            design_docs = {}
-            docs_dir = os.path.join(workspace_dir, 'docs')
-            if os.path.exists(docs_dir):
-                for root, dirs, files in os.walk(docs_dir):
-                    for file in files:
-                        if file.endswith('.md'):
-                            file_path = os.path.join(root, file)
-                            with open(file_path, 'r') as f:
-                                relative_path = os.path.relpath(file_path, workspace_dir)
-                                design_docs[relative_path] = f.read()
-            
-            self.workspace["design_docs"] = design_docs
-            print(f"\nSystem Design Complete\n")
-            
-            # Step 3: Developer implements code and tests
-            print("\n--- Step 3: Developer implementing code and tests ---")
-            dev_result = self.developer.run(
-                f"You are the Developer. Based on the requirements and design:\n\n"
-                f"Requirements: {self.workspace['refined_requirements']}\n\n"
-                f"Design Documents: The following design documents are available:\n"
-                f"{', '.join(self.workspace['design_docs'].keys())}\n\n"
-                "Your task is to:\n"
-                "1. Read the design documents using read_code or read_file_section\n"
-                "2. Implement the code according to the design specifications\n"
-                "3. Create comprehensive tests for your implementation\n\n"
-                "IMPORTANT: DO NOT execute code directly. Instead, use save_code to save implementations to files.\n\n"
-                "Save implementation files in the 'src' directory.\n"
-                "Save test files in the 'tests' directory with names starting with 'test_'.\n\n"
-                "For each component, first implement the code, then immediately create tests for it.\n"
-                "Run tests as you go to verify your implementation.\n\n"
-                "Use save_code or save_code_part to save your files.\n"
-                "Use the estimate_token_count tool to ensure your files don't exceed token limits.\n\n"
-                "If you need any clarification about the requirements or design, use the request_clarification tool.\n\n"
-                "You can use the following libraries in your code: os, os.path, re, datetime, json, math, sys, "
-                "time, random, statistics, collections, itertools, typing, inspect, unicodedata, queue, stat, unittest, pytest.\n\n"
-                "CORRECT FORMAT EXAMPLE:\n"
-                "```python\n"
-                "# Implementing the User class\n"
-                "save_code(\"src/models.py\", \"\"\"\n"
-                "from typing import List\n"
-                "\n"
-                "class User:\n"
-                "    def __init__(self, name, email):\n"
-                "        self.name = name\n"
-                "        self.email = email\n"
-                "\"\"\")\n"
-                "\n"
-                "# Creating tests for User\n"
-                "save_code(\"tests/test_models.py\", \"\"\"\n"
-                "import unittest\n"
-                "from src.models import User\n"
-                "\n"
-                "class TestUser(unittest.TestCase):\n"
-                "    def test_user_init(self):\n"
-                "        user = User(\"John\", \"john@example.com\")\n"
-                "        self.assertEqual(user.name, \"John\")\n"
-                "\"\"\")\n"
-                "\n"
-                "# Running the tests\n"
-                "run_tests(\"tests/test_models.py\")\n"
-                "```"
-            )
-            
-            # Process any clarification requests
-            self.process_clarification_requests()
-            
-            # Update workspace with code files (read from disk)
-            code_files = {}
-            src_dir = os.path.join(workspace_dir, 'src')
-            if os.path.exists(src_dir):
-                for root, dirs, files in os.walk(src_dir):
-                    for file in files:
-                        if file.endswith('.py') and not file.startswith('test_'):
-                            file_path = os.path.join(root, file)
-                            with open(file_path, 'r') as f:
-                                relative_path = os.path.relpath(file_path, workspace_dir)
-                                code_files[relative_path] = f.read()
-            
-            self.workspace["code_files"] = code_files
-            
-            # Update workspace with test files (read from disk)
-            test_files = {}
-            tests_dir = os.path.join(workspace_dir, 'tests')
-            if os.path.exists(tests_dir):
-                for root, dirs, files in os.walk(tests_dir):
-                    for file in files:
-                        if file.startswith('test_') and file.endswith('.py'):
-                            file_path = os.path.join(root, file)
-                            with open(file_path, 'r') as f:
-                                relative_path = os.path.relpath(file_path, workspace_dir)
-                                test_files[relative_path] = f.read()
-            
-            # Also check for test files in other directories
-            for root, dirs, files in os.walk(workspace_dir):
-                if 'docs' in root:  # Skip docs directory
-                    continue
-                for file in files:
-                    if file.startswith('test_') and file.endswith('.py'):
-                        file_path = os.path.join(root, file)
-                        with open(file_path, 'r') as f:
-                            relative_path = os.path.relpath(file_path, workspace_dir)
-                            test_files[relative_path] = f.read()
-            
-            self.workspace["test_files"] = test_files
-            print(f"\nCode Implementation and Tests Complete\n")
-            
-            # Step 4: Quality Assurance reviews and approves
-            print("\n--- Step 4: Quality Assurance reviewing and approving ---")
-            qa_result = self.quality_assurance.run(
-                f"You are the Quality Assurance engineer. Review the code and tests based on:\n\n"
-                f"Requirements: {self.workspace['refined_requirements']}\n\n"
-                f"Design Documents: The following design documents are available:\n"
-                f"{', '.join(self.workspace['design_docs'].keys())}\n\n"
-                f"Code Files: {list(self.workspace['code_files'].keys())}\n\n"
-                f"Test Files: {list(self.workspace['test_files'].keys())}\n\n"
-                "Your task is to:\n"
-                "1. Read the documents, code files, and test files using read_code or read_file_section\n"
-                "2. Review the code for quality, bugs, and adherence to requirements and design\n"
-                "3. Run tests to verify functionality\n"
-                "4. Fix minor issues directly using patch_file or edit_file_section\n"
-                "5. Make a final approval decision\n\n"
-                "Provide detailed feedback on:\n"
-                "- Code quality and readability\n"
-                "- Potential bugs or issues\n"
-                "- Test coverage and quality\n"
-                "- Adherence to requirements and design\n\n"
-                "Then make one of these decisions:\n"
-                "1. Approve the code as-is\n"
-                "2. Approve with minor comments\n"
-                "3. Request specific changes before approval\n\n"
-                "If you need any clarification, use the request_clarification tool.\n\n"
-                "You can use the following libraries in your code: os, os.path, re, datetime, json, math, sys, "
-                "time, random, statistics, collections, itertools, typing, inspect, unicodedata, queue, stat."
-            )
-            
-            # Process any clarification requests
-            self.process_clarification_requests()
-            
-            # Check if QA found issues that need to be addressed
-            if "issues" in qa_result.lower() or "concerns" in qa_result.lower() or "changes required" in qa_result.lower():
-                print("\n--- Step 5: Developer addressing QA feedback ---")
-                dev_update = self.developer.run(
-                    f"You are the Developer. Address the QA feedback:\n\n"
-                    f"QA Review: {qa_result}\n\n"
-                    "Update the code files as needed using the appropriate tools:\n"
-                    "- For small changes, use patch_file or edit_file_section\n"
-                    "- For larger changes, use save_code or save_code_part\n\n"
-                    "Make sure your changes still conform to the interface definitions in the design documents.\n"
-                    "Run tests to verify your changes fix the issues.\n\n"
-                    "If you need any clarification about the review comments, use the request_clarification tool.\n\n"
-                    "You can use the following libraries in your code: os, os.path, re, datetime, json, math, sys, "
-                    "time, random, statistics, collections, itertools, typing, inspect, unicodedata, queue, stat."
-                )
-                
-                # Process any clarification requests
-                self.process_clarification_requests()
-                
-                # Update workspace with revised code files
-                for file_path in list(self.workspace["code_files"].keys()):
-                    full_path = os.path.join(workspace_dir, file_path)
-                    if os.path.exists(full_path):
-                        with open(full_path, 'r') as f:
-                            self.workspace["code_files"][file_path] = f.read()
-                
-                # Final approval after changes
-                print("\n--- Step 6: Final QA approval ---")
-                final_approval = self.quality_assurance.run(
-                    f"You are the Quality Assurance engineer. The developer has addressed your feedback.\n\n"
-                    f"Original Review: {qa_result}\n\n"
-                    "Review the updated code and make a final approval decision.\n"
-                    "Run tests to verify the changes have fixed the issues.\n\n"
-                    "Provide your final approval status and any remaining comments.\n\n"
-                    "You can use the following libraries in your code: os, os.path, re, datetime, json, math, sys, "
-                    "time, random, statistics, collections, itertools, typing, inspect, unicodedata, queue, stat."
-                )
-                
-                self.workspace["review_comments"] = qa_result
-                self.workspace["approval_status"] = final_approval
-                
-                # Save review and approval to the workspace
-                with open(os.path.join(workspace_dir, "review_comments.md"), 'w') as f:
-                    f.write(qa_result)
-                with open(os.path.join(workspace_dir, "approval_status.md"), 'w') as f:
-                    f.write(final_approval)
-            else:
-                # No issues found, use QA result as both review and approval
-                self.workspace["review_comments"] = qa_result
-                self.workspace["approval_status"] = qa_result
-                
-                # Save review and approval to the workspace
-                with open(os.path.join(workspace_dir, "review_comments.md"), 'w') as f:
-                    f.write(qa_result)
-                with open(os.path.join(workspace_dir, "approval_status.md"), 'w') as f:
-                    f.write(qa_result)
-            
-            print(f"\nQuality Assurance Complete\n")
-            
-            # Create a summary file
-            summary = {
-                "requirement": requirement,
-                "workspace_dir": workspace_dir,
-                "refined_requirements": self.workspace.get("refined_requirements", ""),
-                "design_docs": list(self.workspace.get("design_docs", {}).keys()),
-                "code_files": list(self.workspace.get("code_files", {}).keys()),
-                "test_files": list(self.workspace.get("test_files", {}).keys()),
-                "approval_status": self.workspace.get("approval_status", ""),
-                "timestamp": datetime.datetime.now().isoformat()
-            }
-            
-            with open(os.path.join(workspace_dir, "project_summary.json"), 'w') as f:
-                json.dump(summary, f, indent=2)
-            
-            return self.workspace
-            
-        except Exception as e:
-            logger.error(f"Error in development process: {str(e)}", exc_info=True)
-            return {"error": str(e), "workspace": self.workspace}
+                "Save your high

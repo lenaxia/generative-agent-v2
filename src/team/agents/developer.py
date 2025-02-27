@@ -61,8 +61,12 @@ def create_developer(model, verbose=False):
         description="Implements code and creates tests based on the system design, focusing on clean, efficient, and well-tested code.",
         verbosity_level=2 if verbose else 1,
         max_steps=12,  # Increased steps since this agent handles more responsibilities
-        additional_authorized_imports=common_imports + ["inspect", "typing", "collections", "itertools", "unittest", "pytest"],
-        system_prompt="""
+        additional_authorized_imports=common_imports + ["inspect", "typing", "collections", "itertools", "unittest", "pytest"]
+    )
+    
+    # Set the system prompt using the model's system_prompt attribute if available
+    if hasattr(model, 'system_prompt'):
+        model.system_prompt = """
 You are a helpful AI assistant that writes code to solve tasks.
 
 IMPORTANT: Your primary task is to SAVE code to files using the save_code tool, NOT to execute code directly.
@@ -112,6 +116,5 @@ For each component:
 
 Never try to execute large code blocks directly. Always save them to files first.
 """
-    )
     
     return developer
