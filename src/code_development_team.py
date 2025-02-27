@@ -24,6 +24,8 @@ import tempfile
 import logging
 import uuid
 import datetime
+import difflib
+import re
 
 try:
     from smolagents import CodeAgent, LiteLLMModel, tool
@@ -78,6 +80,134 @@ def save_code(filename: str, code: str) -> str:
         return f"Error saving code: {str(e)}"
 
 @tool
+def save_code_part(filename: str, code: str, part_number: int, total_parts: int) -> str:
+    """
+    Saves a part of a larger code file to manage token limits.
+    
+    Args:
+        filename: Name of the file to save
+        code: Code content for this part
+        part_number: Current part number (1-based)
+        total_parts: Total number of parts expected
+    """
+    try:
+        # Get the current workspace directory from the tool's state
+        workspace_dir = os.environ.get("CURRENT_WORKSPACE_DIR", "workspace/default")
+        
+        # Create full path with workspace directory
+        full_path = os.path.join(workspace_dir, filename)
+        
+        # Create directories if they don't exist
+        directory = os.path.dirname(full_path)
+        if directory and not os.path.exists(directory):
+            os.makedirs(directory)
+        
+        # Create temp file for parts if this is the first part
+        temp_parts_dir = os.path.join(workspace_dir, ".temp_parts")
+        if not os.path.exists(temp_parts_dir):
+            os.makedirs(temp_parts_dir)
+            
+        # Save this part to a temporary file
+        part_filename = os.path.join(temp_parts_dir, f"{os.path.basename(filename)}.part{part_number}")
+        with open(part_filename, 'w') as file:
+            file.write(code)
+            
+        # Check if we have all parts
+        expected_parts = [os.path.join(temp_parts_dir, f"{os.path.basename(filename)}.part{i+1}") 
+                         for i in range(total_parts)]
+        
+        all_parts_exist = all(os.path.exists(part) for part in expected_parts)
+        
+        if all_parts_exist:
+            # Combine all parts into the final file
+            with open(full_path, 'w') as outfile:
+                for part_file in expected_parts:
+                    with open(part_file, 'r') as infile:
+                        outfile.write(infile.read())
+                    # Clean up part file
+                    os.remove(part_file)
+            return f"Successfully saved complete file to {full_path} (combined {total_parts} parts)"
+        else:
+            return f"Successfully saved part {part_number} of {total_parts} for {filename}"
+    except Exception as e:
+        return f"Error saving code part: {str(e)}"
+
+@tool
+def patch_file(filename: str, patch_content: str) -> str:
+    """
+    Applies a patch to an existing file using unified diff format.
+    
+    Args:
+        filename: Name of the file to patch
+        patch_content: Patch content in unified diff format
+    """
+    try:
+        # Get the current workspace directory from the tool's state
+        workspace_dir = os.environ.get("CURRENT_WORKSPACE_DIR", "workspace/default")
+        
+        # Create full path with workspace directory
+        full_path = os.path.join(workspace_dir, filename)
+        
+        if not os.path.exists(full_path):
+            return f"Error: File {full_path} does not exist"
+            
+        # Read the original file
+        with open(full_path, 'r') as file:
+            original_content = file.readlines()
+            
+        # Apply the patch
+        patch_lines = patch_content.splitlines(True)
+        patched_content = difflib.unified_diff(original_content, patch_lines)
+        
+        # Write the patched file
+        with open(full_path, 'w') as file:
+            file.writelines(patched_content)
+            
+        return f"Successfully patched file {full_path}"
+    except Exception as e:
+        return f"Error patching file: {str(e)}"
+
+@tool
+def edit_file_section(filename: str, start_marker: str, end_marker: str, new_content: str) -> str:
+    """
+    Edits a section of a file between two marker strings.
+    
+    Args:
+        filename: Name of the file to edit
+        start_marker: String marking the beginning of the section to replace
+        end_marker: String marking the end of the section to replace
+        new_content: New content to insert between the markers
+    """
+    try:
+        # Get the current workspace directory from the tool's state
+        workspace_dir = os.environ.get("CURRENT_WORKSPACE_DIR", "workspace/default")
+        
+        # Create full path with workspace directory
+        full_path = os.path.join(workspace_dir, filename)
+        
+        if not os.path.exists(full_path):
+            return f"Error: File {full_path} does not exist"
+            
+        # Read the original file
+        with open(full_path, 'r') as file:
+            content = file.read()
+            
+        # Find the section to replace
+        pattern = re.escape(start_marker) + r'(.*?)' + re.escape(end_marker)
+        replacement = start_marker + new_content + end_marker
+        
+        # Use regex with DOTALL flag to match across multiple lines
+        new_content = re.sub(pattern, replacement, content, flags=re.DOTALL)
+        
+        # Write the modified content back to the file
+        with open(full_path, 'w') as file:
+            file.write(new_content)
+            
+        return f"Successfully edited section in {full_path}"
+    except Exception as e:
+        return f"Error editing file section: {str(e)}"
+
+@tool
 def read_code(filename: str) -> str:
     """
     Reads code from a file in the current workspace directory.
@@ -99,6 +229,55 @@ def read_code(filename: str) -> str:
         return f"Content of {full_path}:\n{content}"
     except Exception as e:
         return f"Error reading file: {str(e)}"
+
+@tool
+def read_file_section(filename: str, start_line: int = None, end_line: int = None, max_lines: int = 200) -> str:
+    """
+    Reads a section of a file by line numbers to manage token usage.
+    
+    Args:
+        filename: Name of the file to read
+        start_line: First line to read (1-based, optional)
+        end_line: Last line to read (1-based, optional)
+        max_lines: Maximum number of lines to read if start/end not specified
+    """
+    try:
+        # Get the current workspace directory from the tool's state
+        workspace_dir = os.environ.get("CURRENT_WORKSPACE_DIR", "workspace/default")
+        
+        # Create full path with workspace directory
+        full_path = os.path.join(workspace_dir, filename)
+        
+        if not os.path.exists(full_path):
+            return f"File {full_path} does not exist"
+            
+        # Read the file content
+        with open(full_path, 'r') as file:
+            lines = file.readlines()
+            
+        # Get file stats
+        total_lines = len(lines)
+        
+        # Adjust line numbers (convert to 0-based)
+        if start_line is not None:
+            start_idx = max(0, start_line - 1)
+        else:
+            start_idx = 0
+            
+        if end_line is not None:
+            end_idx = min(total_lines, end_line)
+        elif start_line is not None:
+            end_idx = min(total_lines, start_idx + max_lines)
+        else:
+            end_idx = min(total_lines, max_lines)
+            
+        # Extract the requested section
+        section = lines[start_idx:end_idx]
+        
+        return (f"Content of {full_path} (lines {start_idx+1}-{end_idx} of {total_lines}):\n"
+                f"{''.join(section)}")
+    except Exception as e:
+        return f"Error reading file section: {str(e)}"
 
 @tool
 def list_files(path: str = ".") -> str:
@@ -402,6 +581,74 @@ def write_design_document(doc_type: str, content: str) -> str:
     except Exception as e:
         return f"Error writing design document: {str(e)}"
 
+@tool
+def write_design_document_part(doc_type: str, content: str, part_number: int, total_parts: int) -> str:
+    """
+    Writes a part of a design document to manage token limits.
+    
+    Args:
+        doc_type: Type of design document (e.g., 'low_level_design')
+        content: Content for this part of the document
+        part_number: Current part number (1-based)
+        total_parts: Total number of parts expected
+    """
+    try:
+        # Get the current workspace directory from the tool's state
+        workspace_dir = os.environ.get("CURRENT_WORKSPACE_DIR", "workspace/default")
+        
+        # Create docs directory if it doesn't exist
+        docs_dir = os.path.join(workspace_dir, "docs")
+        if not os.path.exists(docs_dir):
+            os.makedirs(docs_dir)
+        
+        # Create temp directory for parts if needed
+        temp_parts_dir = os.path.join(workspace_dir, ".temp_parts")
+        if not os.path.exists(temp_parts_dir):
+            os.makedirs(temp_parts_dir)
+            
+        # Save this part to a temporary file
+        part_filename = os.path.join(temp_parts_dir, f"{doc_type}.md.part{part_number}")
+        with open(part_filename, 'w') as file:
+            file.write(content)
+            
+        # Check if we have all parts
+        expected_parts = [os.path.join(temp_parts_dir, f"{doc_type}.md.part{i+1}") 
+                         for i in range(total_parts)]
+        
+        all_parts_exist = all(os.path.exists(part) for part in expected_parts)
+        
+        if all_parts_exist:
+            # Combine all parts into the final file
+            file_name = os.path.join(docs_dir, f"{doc_type}.md")
+            with open(file_name, 'w') as outfile:
+                for part_file in expected_parts:
+                    with open(part_file, 'r') as infile:
+                        outfile.write(infile.read())
+                    # Clean up part file
+                    os.remove(part_file)
+            return f"Successfully wrote complete design document: {file_name} (combined {total_parts} parts)"
+        else:
+            return f"Successfully saved part {part_number} of {total_parts} for {doc_type}.md"
+    except Exception as e:
+        return f"Error writing design document part: {str(e)}"
+
+@tool
+def estimate_token_count(text: str) -> str:
+    """
+    Estimates the number of tokens in a text string.
+    
+    Args:
+        text: The text to estimate tokens for
+    """
+    try:
+        # Simple estimation: ~4 characters per token for English text
+        char_count = len(text)
+        estimated_tokens = char_count // 4
+        
+        return f"Estimated token count: {estimated_tokens} (based on {char_count} characters)"
+    except Exception as e:
+        return f"Error estimating token count: {str(e)}"
+
 class CodeDevelopmentTeam:
     def __init__(self, model_id: str = None, api_key: str = None, verbose: bool = False):
         """
@@ -542,7 +789,14 @@ class CodeDevelopmentTeam:
         request_clarification.forward = request_clarification_impl
         
         # Common tools for all agents
-        common_tools = [get_user_input, read_code, list_files, request_clarification]
+        common_tools = [
+            get_user_input, 
+            read_code, 
+            read_file_section,
+            list_files, 
+            request_clarification,
+            estimate_token_count
+        ]
         
         # Common authorized imports for all agents
         common_imports = ["os", "os.path", "re", "datetime", "json", "math", "sys", 
@@ -562,7 +816,7 @@ class CodeDevelopmentTeam:
         
         # Architect - designs the overall structure and approach
         self.architect = CodeAgent(
-            tools=common_tools + [save_code, create_diagram],
+            tools=common_tools + [save_code, save_code_part, create_diagram],
             model=self.model,
             name="architect",
             description="Designs the high-level architecture, system components, and their interactions.",
@@ -573,7 +827,14 @@ class CodeDevelopmentTeam:
         
         # Designer - creates detailed design documents
         self.designer = CodeAgent(
-            tools=common_tools + [save_code, create_diagram, create_component_file, write_design_document],
+            tools=common_tools + [
+                save_code, 
+                save_code_part, 
+                create_diagram, 
+                create_component_file, 
+                write_design_document,
+                write_design_document_part
+            ],
             model=self.model,
             name="designer",
             description="Creates detailed design documents, interface specifications, and data structure definitions.",
@@ -584,7 +845,13 @@ class CodeDevelopmentTeam:
         
         # Coder - implements the actual code
         self.coder = CodeAgent(
-            tools=common_tools + [save_code, execute_code],
+            tools=common_tools + [
+                save_code, 
+                save_code_part, 
+                patch_file, 
+                edit_file_section, 
+                execute_code
+            ],
             model=self.model,
             name="coder",
             description="Implements the code based on the architect's design and designer's specifications.",
@@ -595,7 +862,7 @@ class CodeDevelopmentTeam:
         
         # Test Writer - creates tests for the code
         self.test_writer = CodeAgent(
-            tools=common_tools + [save_code, run_tests],
+            tools=common_tools + [save_code, save_code_part, run_tests],
             model=self.model,
             name="test_writer",
             description="Creates tests for the code to ensure it works correctly.",
@@ -606,7 +873,7 @@ class CodeDevelopmentTeam:
         
         # Reviewer - reviews the code for quality and issues
         self.reviewer = CodeAgent(
-            tools=common_tools + [run_tests],
+            tools=common_tools + [run_tests, patch_file, edit_file_section],
             model=self.model,
             name="reviewer",
             description="Reviews the code for quality, bugs, and potential improvements.",
@@ -738,9 +1005,11 @@ class CodeDevelopmentTeam:
                 "3. Technology stack recommendations\n"
                 "4. System constraints and considerations\n"
                 "5. High-level data flow\n\n"
-                "Save your design as 'docs/high_level_design.md' using the save_code tool.\n\n"
+                "Save your design as 'docs/high_level_design.md' using the save_code tool.\n"
+                "For longer documents, use save_code_part to split the document into manageable parts.\n\n"
                 "Also create an architecture diagram using the create_diagram tool. Use PlantUML or Mermaid syntax.\n\n"
                 "If you need any clarification about the requirements, use the request_clarification tool.\n\n"
+                "Use the estimate_token_count tool to ensure your documents don't exceed token limits.\n\n"
                 "You can use the following libraries in your code: os, os.path, re, datetime, json, math, sys, "
                 "time, random, statistics, collections, itertools, typing, inspect, unicodedata, queue, stat."
             )
@@ -768,6 +1037,8 @@ class CodeDevelopmentTeam:
                 "3. Data structure definitions with types and relationships\n"
                 "4. Component interaction diagrams using the create_diagram tool\n\n"
                 "For each component identified in the high-level design, create a separate component design document.\n\n"
+                "For longer documents, use write_design_document_part to split the document into manageable parts.\n"
+                "Use the estimate_token_count tool to ensure your documents don't exceed token limits.\n\n"
                 "Use the write_design_document tool to save the main design documents with the following doc_types:\n"
                 "- 'low_level_design' for the low-level design document\n"
                 "- 'interface_definitions' for interface definitions\n"
@@ -804,8 +1075,10 @@ class CodeDevelopmentTeam:
                 f"Requirements: {self.workspace['refined_requirements']}\n\n"
                 f"Design Documents: The following design documents are available:\n"
                 f"{', '.join(self.workspace['design_docs'].keys())}\n\n"
-                "Read these documents using the read_code tool before implementation.\n\n"
-                "Save each file using the save_code tool. Focus on clean, efficient, and well-documented code.\n"
+                "Read these documents using the read_code or read_file_section tool before implementation.\n\n"
+                "Save each file using the save_code tool. For larger files, use save_code_part to split them into parts.\n"
+                "Use the estimate_token_count tool to ensure your files don't exceed token limits.\n\n"
+                "Focus on clean, efficient, and well-documented code.\n"
                 "Follow the interface definitions exactly as specified in the design documents.\n\n"
                 "Save implementation files in the 'src' directory.\n\n"
                 "If you need any clarification about the requirements or design, use the request_clarification tool.\n\n"
@@ -839,8 +1112,10 @@ class CodeDevelopmentTeam:
                 f"Design Documents: The following design documents are available:\n"
                 f"{', '.join(self.workspace['design_docs'].keys())}\n\n"
                 f"Code Files: {list(self.workspace['code_files'].keys())}\n\n"
-                "Read these documents and code files using the read_code tool before creating tests.\n\n"
-                "Save each test file using the save_code tool. Use unittest or pytest framework.\n"
+                "Read these documents and code files using the read_code or read_file_section tool before creating tests.\n\n"
+                "Save each test file using the save_code tool. For larger files, use save_code_part to split them.\n"
+                "Use the estimate_token_count tool to ensure your files don't exceed token limits.\n\n"
+                "Use unittest or pytest framework.\n"
                 "Make sure test file names start with 'test_'.\n"
                 "Save test files in the 'tests' directory.\n"
                 "Ensure you test all interfaces defined in the interface definitions document.\n\n"
@@ -887,7 +1162,7 @@ class CodeDevelopmentTeam:
                 f"{', '.join(self.workspace['design_docs'].keys())}\n\n"
                 f"Code Files: {list(self.workspace['code_files'].keys())}\n\n"
                 f"Test Files: {list(self.workspace['test_files'].keys())}\n\n"
-                "Read these documents, code files, and test files using the read_code tool before reviewing.\n\n"
+                "Read these documents, code files, and test files using the read_code or read_file_section tool before reviewing.\n\n"
                 "Provide detailed feedback on:\n"
                 "1. Code quality and readability\n"
                 "2. Potential bugs or issues\n"
@@ -896,6 +1171,7 @@ class CodeDevelopmentTeam:
                 "5. Adherence to requirements and design\n"
                 "6. Conformance to interface definitions\n"
                 "Run tests if needed to verify functionality.\n\n"
+                "For minor issues, you can directly fix them using the patch_file or edit_file_section tools.\n\n"
                 "If you need any clarification about the requirements, design, or implementation, use the request_clarification tool.\n\n"
                 "You can use the following libraries in your code: os, os.path, re, datetime, json, math, sys, "
                 "time, random, statistics, collections, itertools, typing, inspect, unicodedata, queue, stat."
@@ -918,7 +1194,9 @@ class CodeDevelopmentTeam:
                 coder_update = self.coder.run(
                     f"You are the Coder. Address the review feedback:\n\n"
                     f"Review Comments: {self.workspace['review_comments']}\n\n"
-                    "Update the code files as needed and save them using the save_code tool.\n"
+                    "Update the code files as needed using the appropriate tools:\n"
+                    "- For small changes, use patch_file or edit_file_section\n"
+                    "- For larger changes, use save_code or save_code_part\n\n"
                     "Make sure your changes still conform to the interface definitions in the design documents.\n\n"
                     "If you need any clarification about the review comments, use the request_clarification tool.\n\n"
                     "You can use the following libraries in your code: os, os.path, re, datetime, json, math, sys, "
@@ -947,7 +1225,7 @@ class CodeDevelopmentTeam:
                 f"Code Files: {list(self.workspace['code_files'].keys())}\n\n"
                 f"Test Files: {list(self.workspace['test_files'].keys())}\n\n"
                 f"Review Comments: {self.workspace['review_comments']}\n\n"
-                "Read these documents, code files, and test files using the read_code tool if needed.\n\n"
+                "Read these documents, code files, and test files using the read_code or read_file_section tool if needed.\n\n"
                 "Decide whether to:\n"
                 "1. Approve the code as-is\n"
                 "2. Approve with minor comments\n"
