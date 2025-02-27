@@ -21,6 +21,7 @@ from typing import List, Dict, Any, Optional
 import readline  # For better command line editing
 import json
 import tempfile
+import logging
 
 try:
     from smolagents import CodeAgent, LiteLLMModel, tool
@@ -28,6 +29,14 @@ except ImportError:
     print("Error: smolagents package not found. Please install it with:")
     print("pip install smolagents[litellm]")
     sys.exit(1)
+
+# Configure logging
+logging.basicConfig(
+    level=logging.INFO,
+    format='%(asctime)s - %(name)s - %(levelname)s - %(message)s',
+    handlers=[logging.StreamHandler()]
+)
+logger = logging.getLogger("code_development_team")
 
 # Configure readline for command history
 readline.parse_and_bind("tab: complete")
@@ -250,6 +259,53 @@ def request_clarification(question: str, agent_name: str) -> str:
     # This will be replaced with the actual implementation in CodeDevelopmentTeam
     return "This is a placeholder. The actual implementation will handle clarification requests."
 
+@tool
+def create_component_file(component_name: str, content: str) -> str:
+    """
+    Creates a component design file in the components directory.
+    
+    Args:
+        component_name: Name of the component
+        content: Content of the component design file
+    """
+    try:
+        # Create components directory if it doesn't exist
+        components_dir = os.path.join("docs", "components")
+        if not os.path.exists(components_dir):
+            os.makedirs(components_dir)
+            
+        # Create the file
+        file_name = os.path.join(components_dir, f"{component_name.replace(' ', '_')}.md")
+        with open(file_name, 'w') as file:
+            file.write(content)
+            
+        return f"Successfully created component file: {file_name}"
+    except Exception as e:
+        return f"Error creating component file: {str(e)}"
+
+@tool
+def write_design_document(doc_type: str, content: str) -> str:
+    """
+    Writes a design document to the docs directory.
+    
+    Args:
+        doc_type: Type of design document (e.g., 'low_level_design', 'interface_definitions')
+        content: Content of the design document
+    """
+    try:
+        # Create docs directory if it doesn't exist
+        if not os.path.exists("docs"):
+            os.makedirs("docs")
+            
+        # Create the file
+        file_name = os.path.join("docs", f"{doc_type}.md")
+        with open(file_name, 'w') as file:
+            file.write(content)
+            
+        return f"Successfully wrote design document: {file_name}"
+    except Exception as e:
+        return f"Error writing design document: {str(e)}"
+
 class CodeDevelopmentTeam:
     def __init__(self, model_id: str = None, api_key: str = None, verbose: bool = False):
         """
@@ -285,7 +341,7 @@ class CodeDevelopmentTeam:
             # If no model specified, use a Bedrock model
             if not model_id:
                 model_id = "anthropic.claude-3-sonnet-20240229-v1:0"
-                print(f"Using AWS Bedrock with model: {model_id}")
+                logger.info(f"Using AWS Bedrock with model: {model_id}")
             
         # Set model ID
         if model_id:
@@ -302,7 +358,7 @@ class CodeDevelopmentTeam:
         # Create the team agents
         self.create_team_agents()
         
-        print(f"Code Development Team initialized with model: {model_kwargs.get('model_id')}")
+        logger.info(f"Code Development Team initialized with model: {model_kwargs.get('model_id')}")
         
     def create_team_agents(self):
         """Create the specialized agents for the code development team."""
@@ -333,7 +389,9 @@ class CodeDevelopmentTeam:
         common_tools = [get_user_input, read_code, list_files, request_clarification]
         
         # Common authorized imports for all agents
-        common_imports = ["os", "os.path", "re", "datetime", "json", "math", "sys"]
+        common_imports = ["os", "os.path", "re", "datetime", "json", "math", "sys", 
+                          "time", "random", "statistics", "collections", "itertools", 
+                          "typing", "inspect", "unicodedata", "queue", "stat"]
         
         # Product Manager - defines requirements and coordinates the team
         self.product_manager = CodeAgent(
@@ -359,12 +417,12 @@ class CodeDevelopmentTeam:
         
         # Designer - creates detailed design documents
         self.designer = CodeAgent(
-            tools=common_tools + [save_code, create_diagram],
+            tools=common_tools + [save_code, create_diagram, create_component_file, write_design_document],
             model=self.model,
             name="designer",
             description="Creates detailed design documents, interface specifications, and data structure definitions.",
             verbosity_level=2 if self.verbose else 1,
-            max_steps=5,
+            max_steps=8,
             additional_authorized_imports=common_imports + ["inspect", "typing"]
         )
         
@@ -492,7 +550,9 @@ class CodeDevelopmentTeam:
             pm_result = self.product_manager.run(
                 f"You are the Product Manager. Analyze and refine these requirements: {requirement}\n"
                 "Create a clear, detailed specification that the development team can work from.\n"
-                "Ask the user for any clarifications needed using the get_user_input tool."
+                "Ask the user for any clarifications needed using the get_user_input tool.\n\n"
+                "You can use the following libraries in your code: os, os.path, re, datetime, json, math, sys, "
+                "time, random, statistics, collections, itertools, typing, inspect, unicodedata, queue, stat."
             )
             self.workspace["refined_requirements"] = pm_result
             print(f"\nRefined Requirements:\n{pm_result}\n")
@@ -509,7 +569,9 @@ class CodeDevelopmentTeam:
                 "5. High-level data flow\n\n"
                 "Save your design as 'docs/high_level_design.md' using the save_code tool.\n\n"
                 "Also create an architecture diagram using the create_diagram tool. Use PlantUML or Mermaid syntax.\n\n"
-                "If you need any clarification about the requirements, use the request_clarification tool."
+                "If you need any clarification about the requirements, use the request_clarification tool.\n\n"
+                "You can use the following libraries in your code: os, os.path, re, datetime, json, math, sys, "
+                "time, random, statistics, collections, itertools, typing, inspect, unicodedata, queue, stat."
             )
             
             # Process any clarification requests
@@ -529,14 +591,20 @@ class CodeDevelopmentTeam:
                 f"Requirements: {self.workspace['refined_requirements']}\n\n"
                 f"High-Level Design: {self.workspace['design_docs'].get('high_level_design', 'Not available')}\n\n"
                 "Create the following detailed design documents:\n"
-                "1. Low-level design document with detailed component specifications (save as 'docs/low_level_design.md')\n"
-                "2. Interface definitions with clear method signatures and parameters (save as 'docs/interface_definitions.md')\n"
-                "3. Data structure definitions with types and relationships (save as 'docs/data_structures.md')\n"
+                "1. Low-level design document with detailed component specifications\n"
+                "2. Interface definitions with clear method signatures and parameters\n"
+                "3. Data structure definitions with types and relationships\n"
                 "4. Component interaction diagrams using the create_diagram tool\n\n"
-                "For each component identified in the high-level design, create a separate component design document\n"
-                "in the format 'docs/components/component_name.md'.\n\n"
+                "For each component identified in the high-level design, create a separate component design document.\n\n"
+                "Use the write_design_document tool to save the main design documents with the following doc_types:\n"
+                "- 'low_level_design' for the low-level design document\n"
+                "- 'interface_definitions' for interface definitions\n"
+                "- 'data_structures' for data structure definitions\n\n"
+                "Use the create_component_file tool to create individual component design files.\n\n"
                 "Make sure all interfaces are explicitly defined with proper typing information.\n\n"
-                "If you need any clarification about the requirements or high-level design, use the request_clarification tool."
+                "If you need any clarification about the requirements or high-level design, use the request_clarification tool.\n\n"
+                "You can use the following libraries in your code: os, os.path, re, datetime, json, math, sys, "
+                "time, random, statistics, collections, itertools, typing, inspect, unicodedata, queue, stat."
             )
             
             # Process any clarification requests
@@ -566,7 +634,9 @@ class CodeDevelopmentTeam:
                 "Read these documents using the read_code tool before implementation.\n\n"
                 "Save each file using the save_code tool. Focus on clean, efficient, and well-documented code.\n"
                 "Follow the interface definitions exactly as specified in the design documents.\n\n"
-                "If you need any clarification about the requirements or design, use the request_clarification tool."
+                "If you need any clarification about the requirements or design, use the request_clarification tool.\n\n"
+                "You can use the following libraries in your code: os, os.path, re, datetime, json, math, sys, "
+                "time, random, statistics, collections, itertools, typing, inspect, unicodedata, queue, stat."
             )
             
             # Process any clarification requests
@@ -599,7 +669,9 @@ class CodeDevelopmentTeam:
                 "Save each test file using the save_code tool. Use unittest or pytest framework.\n"
                 "Make sure test file names start with 'test_'.\n"
                 "Ensure you test all interfaces defined in the interface definitions document.\n\n"
-                "If you need any clarification about the requirements, design, or code, use the request_clarification tool."
+                "If you need any clarification about the requirements, design, or code, use the request_clarification tool.\n\n"
+                "You can use the following libraries in your code: os, os.path, re, datetime, json, math, sys, "
+                "time, random, statistics, collections, itertools, typing, inspect, unicodedata, queue, stat, unittest, pytest."
             )
             
             # Process any clarification requests
@@ -638,7 +710,9 @@ class CodeDevelopmentTeam:
                 "5. Adherence to requirements and design\n"
                 "6. Conformance to interface definitions\n"
                 "Run tests if needed to verify functionality.\n\n"
-                "If you need any clarification about the requirements, design, or implementation, use the request_clarification tool."
+                "If you need any clarification about the requirements, design, or implementation, use the request_clarification tool.\n\n"
+                "You can use the following libraries in your code: os, os.path, re, datetime, json, math, sys, "
+                "time, random, statistics, collections, itertools, typing, inspect, unicodedata, queue, stat."
             )
             
             # Process any clarification requests
@@ -655,7 +729,9 @@ class CodeDevelopmentTeam:
                     f"Review Comments: {self.workspace['review_comments']}\n\n"
                     "Update the code files as needed and save them using the save_code tool.\n"
                     "Make sure your changes still conform to the interface definitions in the design documents.\n\n"
-                    "If you need any clarification about the review comments, use the request_clarification tool."
+                    "If you need any clarification about the review comments, use the request_clarification tool.\n\n"
+                    "You can use the following libraries in your code: os, os.path, re, datetime, json, math, sys, "
+                    "time, random, statistics, collections, itertools, typing, inspect, unicodedata, queue, stat."
                 )
                 
                 # Process any clarification requests
@@ -685,7 +761,9 @@ class CodeDevelopmentTeam:
                 "2. Approve with minor comments\n"
                 "3. Request specific changes before approval\n"
                 "Run tests and execute code if needed to verify functionality.\n\n"
-                "If you need any final clarifications, use the request_clarification tool."
+                "If you need any final clarifications, use the request_clarification tool.\n\n"
+                "You can use the following libraries in your code: os, os.path, re, datetime, json, math, sys, "
+                "time, random, statistics, collections, itertools, typing, inspect, unicodedata, queue, stat."
             )
             
             # Process any clarification requests
@@ -697,7 +775,7 @@ class CodeDevelopmentTeam:
             return self.workspace
             
         except Exception as e:
-            print(f"Error in development process: {str(e)}")
+            logger.error(f"Error in development process: {str(e)}", exc_info=True)
             return {"error": str(e), "workspace": self.workspace}
 
 def main():
