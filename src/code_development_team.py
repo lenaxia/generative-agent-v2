@@ -1,0 +1,578 @@
+#!/usr/bin/env python
+"""
+Code Development Team using SmolaGents
+
+This script creates a team of specialized agents for collaborative code development:
+- Product Manager: Defines requirements and coordinates the team
+- Architect: Designs the overall structure and approach
+- Coder: Implements the actual code
+- Test Writer: Creates tests for the code
+- Reviewer: Reviews the code for quality and issues
+- Approver: Makes final approval decisions
+
+The agents work together in an iterative process to develop code based on user requirements.
+"""
+
+import os
+import sys
+import argparse
+from typing import List, Dict, Any, Optional
+import readline  # For better command line editing
+import json
+import tempfile
+
+try:
+    from smolagents import CodeAgent, LiteLLMModel, tool
+except ImportError:
+    print("Error: smolagents package not found. Please install it with:")
+    print("pip install smolagents[litellm]")
+    sys.exit(1)
+
+# Configure readline for command history
+readline.parse_and_bind("tab: complete")
+history_file = os.path.expanduser("~/.code_team_history")
+try:
+    readline.read_history_file(history_file)
+except FileNotFoundError:
+    pass
+
+# Define specialized tools for the development team
+
+@tool
+def save_code(filename: str, code: str) -> str:
+    """
+    Saves code to a file in the current directory.
+    
+    Args:
+        filename: Name of the file to save
+        code: Code content to save
+    """
+    try:
+        with open(filename, 'w') as file:
+            file.write(code)
+        return f"Successfully saved code to {filename}"
+    except Exception as e:
+        return f"Error saving code: {str(e)}"
+
+@tool
+def read_code(filename: str) -> str:
+    """
+    Reads code from a file in the current directory.
+    
+    Args:
+        filename: Name of the file to read
+    """
+    try:
+        if not os.path.exists(filename):
+            return f"File {filename} does not exist"
+        with open(filename, 'r') as file:
+            content = file.read()
+        return f"Content of {filename}:\n{content}"
+    except Exception as e:
+        return f"Error reading file: {str(e)}"
+
+@tool
+def list_files(path: str = ".") -> str:
+    """
+    Lists files in the specified directory.
+    
+    Args:
+        path: Directory path to list files from
+    """
+    try:
+        files = os.listdir(path)
+        return f"Files in {path}:\n" + "\n".join(files)
+    except Exception as e:
+        return f"Error listing files: {str(e)}"
+
+@tool
+def run_tests(test_file: str, code_file: str = None) -> str:
+    """
+    Runs tests on the specified code.
+    
+    Args:
+        test_file: Name of the test file to run
+        code_file: Optional name of the code file being tested
+    """
+    try:
+        import unittest
+        import importlib.util
+        import sys
+        
+        # Create a temporary directory for test execution
+        with tempfile.TemporaryDirectory() as temp_dir:
+            # Copy the test file to the temp directory
+            with open(test_file, 'r') as src_file:
+                test_content = src_file.read()
+            
+            temp_test_path = os.path.join(temp_dir, os.path.basename(test_file))
+            with open(temp_test_path, 'w') as dest_file:
+                dest_file.write(test_content)
+            
+            # If code file is provided, copy it too
+            if code_file:
+                with open(code_file, 'r') as src_file:
+                    code_content = src_file.read()
+                
+                temp_code_path = os.path.join(temp_dir, os.path.basename(code_file))
+                with open(temp_code_path, 'w') as dest_file:
+                    dest_file.write(code_content)
+            
+            # Add temp directory to path
+            sys.path.insert(0, temp_dir)
+            
+            # Load the test module
+            test_module_name = os.path.splitext(os.path.basename(test_file))[0]
+            spec = importlib.util.spec_from_file_location(test_module_name, temp_test_path)
+            test_module = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(test_module)
+            
+            # Run the tests
+            loader = unittest.TestLoader()
+            suite = loader.loadTestsFromModule(test_module)
+            
+            # Use a custom test runner to capture output
+            class StringTestRunner(unittest.TextTestRunner):
+                def __init__(self):
+                    self.output = ""
+                    super().__init__(stream=None)
+                
+                def _makeResult(self):
+                    return _StringTestResult(self)
+            
+            class _StringTestResult(unittest.TextTestResult):
+                def __init__(self, runner):
+                    self._runner = runner
+                    super().__init__(stream=None, descriptions=True, verbosity=2)
+                
+                def addSuccess(self, test):
+                    self._runner.output += f"PASS: {test}\n"
+                    super().addSuccess(test)
+                
+                def addError(self, test, err):
+                    self._runner.output += f"ERROR: {test}\n{self._exc_info_to_string(err, test)}\n"
+                    super().addError(test, err)
+                
+                def addFailure(self, test, err):
+                    self._runner.output += f"FAIL: {test}\n{self._exc_info_to_string(err, test)}\n"
+                    super().addFailure(test, err)
+            
+            runner = StringTestRunner()
+            runner.run(suite)
+            
+            # Remove temp directory from path
+            sys.path.pop(0)
+            
+            return f"Test results for {test_file}:\n{runner.output}"
+    except Exception as e:
+        return f"Error running tests: {str(e)}"
+
+@tool
+def get_user_input(prompt: str) -> str:
+    """
+    Gets input from the user with the given prompt.
+    
+    Args:
+        prompt: The prompt to display to the user.
+    """
+    # This will be replaced with the actual implementation in CodeDevelopmentTeam
+    return "This is a placeholder. The actual implementation will get user input."
+
+@tool
+def execute_code(code_file: str, args: str = "") -> str:
+    """
+    Executes a Python code file and returns the output.
+    
+    Args:
+        code_file: Name of the file to execute
+        args: Optional command-line arguments to pass to the script
+    """
+    try:
+        import subprocess
+        result = subprocess.run(
+            [sys.executable, code_file] + args.split(),
+            capture_output=True,
+            text=True,
+            timeout=30  # Timeout after 30 seconds
+        )
+        
+        output = f"Exit code: {result.returncode}\n"
+        if result.stdout:
+            output += f"Standard output:\n{result.stdout}\n"
+        if result.stderr:
+            output += f"Standard error:\n{result.stderr}\n"
+        
+        return output
+    except subprocess.TimeoutExpired:
+        return "Error: Code execution timed out after 30 seconds"
+    except Exception as e:
+        return f"Error executing code: {str(e)}"
+
+class CodeDevelopmentTeam:
+    def __init__(self, model_id: str = None, api_key: str = None, verbose: bool = False):
+        """
+        Initialize the code development team.
+        
+        Args:
+            model_id: The model ID to use for the agents.
+            api_key: API key for the model provider.
+            verbose: Whether to enable verbose output.
+        """
+        self.verbose = verbose
+        self.workspace = {}  # Shared workspace for the team
+        
+        # Set up the model
+        model_kwargs = {}
+        
+        # Handle different provider credentials
+        if api_key:
+            model_kwargs["api_key"] = api_key
+        
+        # Check for AWS credentials
+        aws_access_key = os.environ.get("AWS_ACCESS_KEY_ID")
+        aws_secret_key = os.environ.get("AWS_SECRET_ACCESS_KEY")
+        aws_region = os.environ.get("AWS_REGION", "us-east-1")
+        
+        if aws_access_key and aws_secret_key:
+            # Configure for AWS Bedrock
+            os.environ["LITELLM_AWS_ACCESS_KEY_ID"] = aws_access_key
+            os.environ["LITELLM_AWS_SECRET_ACCESS_KEY"] = aws_secret_key
+            os.environ["LITELLM_AWS_REGION_NAME"] = aws_region
+            
+            # If no model specified, use a Bedrock model
+            if not model_id:
+                model_id = "anthropic.claude-3-sonnet-20240229-v1:0"
+                print(f"Using AWS Bedrock with model: {model_id}")
+            
+        # Set model ID
+        if model_id:
+            model_kwargs["model_id"] = model_id
+        else:
+            # Default to a reasonable model
+            model_kwargs["model_id"] = "gpt-4"
+            
+        # Set temperature for more deterministic responses
+        model_kwargs["temperature"] = 0.2
+            
+        self.model = LiteLLMModel(**model_kwargs)
+        
+        # Create the team agents
+        self.create_team_agents()
+        
+        print(f"Code Development Team initialized with model: {model_kwargs.get('model_id')}")
+        
+    def create_team_agents(self):
+        """Create the specialized agents for the code development team."""
+        
+        # Create the user input tool with our implementation
+        def user_input_impl(prompt):
+            """Implementation of the user input tool."""
+            print(f"\n[Agent is requesting input] {prompt}")
+            user_response = input("Your response: ")
+            return f"User response: {user_response}"
+            
+        get_user_input.forward = user_input_impl
+        
+        # Common tools for all agents
+        common_tools = [get_user_input, read_code, list_files]
+        
+        # Common authorized imports for all agents
+        common_imports = ["os", "os.path", "re", "datetime", "json", "math", "sys"]
+        
+        # Product Manager - defines requirements and coordinates the team
+        self.product_manager = CodeAgent(
+            tools=common_tools,
+            model=self.model,
+            name="product_manager",
+            description="Defines product requirements and coordinates the development team.",
+            verbosity_level=2 if self.verbose else 1,
+            max_steps=5,
+            additional_authorized_imports=common_imports
+        )
+        
+        # Architect - designs the overall structure and approach
+        self.architect = CodeAgent(
+            tools=common_tools + [save_code],
+            model=self.model,
+            name="architect",
+            description="Designs the overall code structure and technical approach.",
+            verbosity_level=2 if self.verbose else 1,
+            max_steps=5,
+            additional_authorized_imports=common_imports + ["inspect"]
+        )
+        
+        # Coder - implements the actual code
+        self.coder = CodeAgent(
+            tools=common_tools + [save_code, execute_code],
+            model=self.model,
+            name="coder",
+            description="Implements the code based on the architect's design.",
+            verbosity_level=2 if self.verbose else 1,
+            max_steps=8,
+            additional_authorized_imports=common_imports + ["inspect", "typing", "collections", "itertools"]
+        )
+        
+        # Test Writer - creates tests for the code
+        self.test_writer = CodeAgent(
+            tools=common_tools + [save_code, run_tests],
+            model=self.model,
+            name="test_writer",
+            description="Creates tests for the code to ensure it works correctly.",
+            verbosity_level=2 if self.verbose else 1,
+            max_steps=5,
+            additional_authorized_imports=common_imports + ["unittest", "pytest", "typing"]
+        )
+        
+        # Reviewer - reviews the code for quality and issues
+        self.reviewer = CodeAgent(
+            tools=common_tools + [run_tests],
+            model=self.model,
+            name="reviewer",
+            description="Reviews the code for quality, bugs, and potential improvements.",
+            verbosity_level=2 if self.verbose else 1,
+            max_steps=5,
+            additional_authorized_imports=common_imports + ["inspect"]
+        )
+        
+        # Approver - makes final approval decisions
+        self.approver = CodeAgent(
+            tools=common_tools + [run_tests, execute_code],
+            model=self.model,
+            name="approver",
+            description="Makes final approval decisions on the code.",
+            verbosity_level=2 if self.verbose else 1,
+            max_steps=3,
+            additional_authorized_imports=common_imports
+        )
+        
+        # Create the team list
+        self.team_agents = [
+            self.product_manager,
+            self.architect,
+            self.coder,
+            self.test_writer,
+            self.reviewer,
+            self.approver
+        ]
+    
+    def develop_code(self, requirement: str) -> Dict[str, Any]:
+        """
+        Run the full code development process with the team.
+        
+        Args:
+            requirement: The initial requirement or task description.
+            
+        Returns:
+            A dictionary containing the development artifacts.
+        """
+        print(f"\nStarting code development process for: {requirement}")
+        print("Working with the team...\n")
+        
+        # Initialize the workspace
+        self.workspace = {
+            "requirement": requirement,
+            "design_doc": "",
+            "code_files": {},
+            "test_files": {},
+            "review_comments": [],
+            "approval_status": "Not Started"
+        }
+        
+        try:
+            # Step 1: Product Manager refines requirements
+            print("\n--- Step 1: Product Manager refining requirements ---")
+            pm_result = self.product_manager.run(
+                f"You are the Product Manager. Analyze and refine these requirements: {requirement}\n"
+                "Create a clear, detailed specification that the development team can work from.\n"
+                "Ask the user for any clarifications needed."
+            )
+            self.workspace["refined_requirements"] = pm_result
+            print(f"\nRefined Requirements:\n{pm_result}\n")
+            
+            # Step 2: Architect creates design
+            print("\n--- Step 2: Architect creating design ---")
+            arch_result = self.architect.run(
+                f"You are the Architect. Based on these requirements:\n\n{self.workspace['refined_requirements']}\n\n"
+                "Create a technical design document that includes:\n"
+                "1. Overall architecture\n"
+                "2. Key components and their interactions\n"
+                "3. Data structures\n"
+                "4. API definitions (if applicable)\n"
+                "5. File structure\n\n"
+                "Save your design as 'design_doc.md' using the save_code tool."
+            )
+            self.workspace["design_doc"] = arch_result
+            print(f"\nArchitecture Design Complete\n")
+            
+            # Step 3: Coder implements the code
+            print("\n--- Step 3: Coder implementing code ---")
+            coder_result = self.coder.run(
+                f"You are the Coder. Implement the code based on:\n\n"
+                f"Requirements: {self.workspace['refined_requirements']}\n\n"
+                f"Design: {self.workspace['design_doc']}\n\n"
+                "Save each file using the save_code tool. Focus on clean, efficient, and well-documented code."
+            )
+            
+            # Update workspace with code files (read from disk)
+            code_files = [f for f in os.listdir('.') if f.endswith('.py') and not f.startswith('test_')]
+            for file in code_files:
+                with open(file, 'r') as f:
+                    self.workspace["code_files"][file] = f.read()
+            
+            print(f"\nCode Implementation Complete\n")
+            
+            # Step 4: Test Writer creates tests
+            print("\n--- Step 4: Test Writer creating tests ---")
+            test_result = self.test_writer.run(
+                f"You are the Test Writer. Create comprehensive tests for the code based on:\n\n"
+                f"Requirements: {self.workspace['refined_requirements']}\n\n"
+                f"Design: {self.workspace['design_doc']}\n\n"
+                f"Code Files: {list(self.workspace['code_files'].keys())}\n\n"
+                "Save each test file using the save_code tool. Use unittest or pytest framework."
+                "Make sure test file names start with 'test_'."
+            )
+            
+            # Update workspace with test files (read from disk)
+            test_files = [f for f in os.listdir('.') if f.startswith('test_') and f.endswith('.py')]
+            for file in test_files:
+                with open(file, 'r') as f:
+                    self.workspace["test_files"][file] = f.read()
+            
+            print(f"\nTest Creation Complete\n")
+            
+            # Step 5: Reviewer reviews the code
+            print("\n--- Step 5: Reviewer reviewing code ---")
+            review_result = self.reviewer.run(
+                f"You are the Code Reviewer. Review the code and tests based on:\n\n"
+                f"Requirements: {self.workspace['refined_requirements']}\n\n"
+                f"Design: {self.workspace['design_doc']}\n\n"
+                f"Code Files: {list(self.workspace['code_files'].keys())}\n\n"
+                f"Test Files: {list(self.workspace['test_files'].keys())}\n\n"
+                "Provide detailed feedback on:\n"
+                "1. Code quality and readability\n"
+                "2. Potential bugs or issues\n"
+                "3. Performance concerns\n"
+                "4. Test coverage\n"
+                "5. Adherence to requirements and design\n"
+                "Run tests if needed to verify functionality."
+            )
+            self.workspace["review_comments"] = review_result
+            print(f"\nCode Review Complete\n")
+            
+            # Step 6: Iterate on feedback if needed
+            if "issues" in review_result.lower() or "concerns" in review_result.lower():
+                print("\n--- Step 6: Coder addressing review feedback ---")
+                coder_update = self.coder.run(
+                    f"You are the Coder. Address the review feedback:\n\n"
+                    f"Review Comments: {self.workspace['review_comments']}\n\n"
+                    "Update the code files as needed and save them using the save_code tool."
+                )
+                
+                # Update workspace with revised code files
+                for file in self.workspace["code_files"].keys():
+                    if os.path.exists(file):
+                        with open(file, 'r') as f:
+                            self.workspace["code_files"][file] = f.read()
+                
+                print(f"\nCode Updates Complete\n")
+            
+            # Step 7: Approver makes final decision
+            print("\n--- Step 7: Approver making final decision ---")
+            approval_result = self.approver.run(
+                f"You are the Approver. Make a final decision on the code based on:\n\n"
+                f"Requirements: {self.workspace['refined_requirements']}\n\n"
+                f"Design: {self.workspace['design_doc']}\n\n"
+                f"Code Files: {list(self.workspace['code_files'].keys())}\n\n"
+                f"Test Files: {list(self.workspace['test_files'].keys())}\n\n"
+                f"Review Comments: {self.workspace['review_comments']}\n\n"
+                "Decide whether to:\n"
+                "1. Approve the code as-is\n"
+                "2. Approve with minor comments\n"
+                "3. Request specific changes before approval\n"
+                "Run tests and execute code if needed to verify functionality."
+            )
+            self.workspace["approval_status"] = approval_result
+            print(f"\nApproval Decision Complete\n")
+            
+            return self.workspace
+            
+        except Exception as e:
+            print(f"Error in development process: {str(e)}")
+            return {"error": str(e), "workspace": self.workspace}
+
+def main():
+    """Main function to run the code development team CLI."""
+    parser = argparse.ArgumentParser(description="Code Development Team CLI")
+    parser.add_argument("--model", type=str, help="Model ID to use (e.g., gpt-4, claude-3-opus-20240229)")
+    parser.add_argument("--api-key", type=str, help="API key for the model provider")
+    parser.add_argument("--verbose", action="store_true", help="Enable verbose output")
+    args = parser.parse_args()
+    
+    # Check for API key in environment if not provided
+    api_key = args.api_key or os.environ.get("OPENAI_API_KEY") or os.environ.get("ANTHROPIC_API_KEY")
+    
+    # Check for AWS credentials
+    aws_creds = os.environ.get("AWS_ACCESS_KEY_ID") and os.environ.get("AWS_SECRET_ACCESS_KEY")
+    
+    if not api_key and not aws_creds:
+        print("Warning: No API key or AWS credentials provided.")
+        print("Please set one of the following:")
+        print("- OPENAI_API_KEY environment variable")
+        print("- ANTHROPIC_API_KEY environment variable")
+        print("- AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY for AWS Bedrock")
+        print("- Or use --api-key option")
+    
+    print("Initializing Code Development Team...")
+    team = CodeDevelopmentTeam(model_id=args.model, api_key=api_key, verbose=args.verbose)
+    
+    print("\nWelcome to the Code Development Team CLI!")
+    print("This tool will guide you through the process of developing code with an AI team.")
+    print("Type 'exit', 'quit', or Ctrl+D to exit.")
+    
+    try:
+        while True:
+            try:
+                print("\nEnter your code development requirement (or 'exit' to quit):")
+                requirement = input("> ")
+                
+                if requirement.lower() in ("exit", "quit"):
+                    break
+                    
+                if not requirement.strip():
+                    continue
+                    
+                result = team.develop_code(requirement)
+                
+                print("\n=== Code Development Complete ===")
+                print(f"\nApproval Status: {result.get('approval_status', 'Unknown')}")
+                print("\nCode files created:")
+                for filename in result.get("code_files", {}).keys():
+                    print(f"- {filename}")
+                
+                print("\nTest files created:")
+                for filename in result.get("test_files", {}).keys():
+                    print(f"- {filename}")
+                
+                print("\nWould you like to save a summary of this development session? (y/n)")
+                save_summary = input("> ").lower()
+                if save_summary == 'y':
+                    summary_file = f"dev_summary_{int(time.time())}.json"
+                    with open(summary_file, 'w') as f:
+                        json.dump(result, f, indent=2)
+                    print(f"Summary saved to {summary_file}")
+                
+            except KeyboardInterrupt:
+                print("\nOperation cancelled.")
+                continue
+                
+    except EOFError:
+        pass
+        
+    finally:
+        print("\nThank you for using the Code Development Team!")
+        # Save command history
+        readline.write_history_file(history_file)
+
+if __name__ == "__main__":
+    import time  # For timestamp in summary file
+    main()
