@@ -1,5 +1,5 @@
 import argparse
-from smolagents import CodeAgent, LiteLLMModel, UserInputTool, FinalAnswerTool
+from smolagents import CodeAgent, LiteLLMModel, UserInputTool, FinalAnswerTool, tool
 import os
 import litellm
 
