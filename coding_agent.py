@@ -17,11 +17,24 @@ model = LiteLLMModel(
 # Define a tool to get user input
 @tool
 def get_user_input(prompt: str) -> str:
+    """
+    Gets input from the user with a custom prompt.
+    
+    Args:
+        prompt: The prompt to display to the user.
+    """
     return input(prompt)
 
 # Define a tool to write the final output to a file
 @tool
 def write_to_file(code: str, filename: str) -> str:
+    """
+    Writes code to a file.
+    
+    Args:
+        code: The code content to write.
+        filename: The name of the file to write to.
+    """
     with open(filename, "w") as f:
         f.write(code)
     return f"Code written to {filename}"
