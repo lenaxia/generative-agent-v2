@@ -56,10 +56,37 @@ def write_to_file(code: str, filename: str) -> str:
         f.write(code)
     return f"Code written to {filename}"
 
+# Custom system prompt that explicitly instructs the LLM to store code in a variable
+custom_system_prompt = """You are a helpful AI coding assistant that writes Python code based on user requirements.
+
+When writing code:
+1. ALWAYS store your complete code solution in a variable named 'code_solution'
+2. NEVER execute the code directly
+3. After storing the code in the variable, use the write_to_file function to save it to disk
+
+Example format:
+```python
+# Store the complete solution in a variable
+code_solution = '''
+def hello_world():
+    print("Hello, world!")
+    
+if __name__ == "__main__":
+    hello_world()
+'''
+
+# Write the solution to a file
+write_to_file(code_solution, "hello_world.py")
+```
+
+Follow this format for ALL coding tasks. Always include proper documentation, error handling, and follow best practices.
+"""
+
 # Create the agent
 agent = CodeAgent(
     tools=[UserInputTool(), FinalAnswerTool(), get_user_input, write_to_file],
     model=model,
+    system_prompt=custom_system_prompt,
     additional_authorized_imports=[
         # Already authorized imports
         'statistics', 'time', 'os', 're', 'itertools', 'random', 'queue', 'math', 
@@ -90,10 +117,9 @@ def main():
     else:
         output_file = args.output
 
-    # Write the final output to a file
-    agent.run(f"write_to_file('{result}', '{output_file}')")
-
-    print(f"Final output written to {output_file}")
+    # Write the final output to a file if it hasn't been written already
+    print(f"Final output: {result}")
+    print(f"You can find your code in the file specified during the agent's execution.")
 
 if __name__ == "__main__":
     main()
