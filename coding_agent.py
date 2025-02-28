@@ -60,7 +60,16 @@ def write_to_file(code: str, filename: str) -> str:
 agent = CodeAgent(
     tools=[UserInputTool(), FinalAnswerTool(), get_user_input, write_to_file],
     model=model,
-    additional_authorized_imports=["os", "requests"],
+    additional_authorized_imports=[
+        # Already authorized imports
+        'statistics', 'time', 'os', 're', 'itertools', 'random', 'queue', 'math', 
+        'stat', 'datetime', 'unicodedata', 'collections',
+        # Additional useful imports
+        'requests', 'json', 'sys', 'csv', 'io', 'pathlib', 'urllib', 'base64',
+        'hashlib', 'logging', 'functools', 'operator', 'copy', 'string', 'typing',
+        'tempfile', 'shutil', 'glob', 'zipfile', 'gzip', 'tarfile', 'configparser',
+        'argparse', 'xml', 'html', 'uuid', 'socket', 'email', 'calendar'
+    ],
     verbosity_level=2
 )
 
