@@ -82,12 +82,15 @@ write_to_file(code_solution, "hello_world.py")
 Follow this format for ALL coding tasks. Always include proper documentation, error handling, and follow best practices.
 """
 
+# Set the system prompt on the model if it has that attribute
+if hasattr(model, 'system_prompt'):
+    model.system_prompt = custom_system_prompt
+
 # Create the agent
 agent = CodeAgent(
     tools=[UserInputTool(), FinalAnswerTool(), get_user_input, write_to_file],
     model=model,
-    # Changed from memory_system_prompt to system_prompt
-    system_prompt=custom_system_prompt,
+    # Removed system_prompt parameter
     additional_authorized_imports=[
         # Already authorized imports
         'statistics', 'time', 'os', 're', 'itertools', 'random', 'queue', 'math', 
