@@ -1,0 +1,58 @@
+import argparse
+from smolagents import CodeAgent, LiteLLMModel, UserInputTool, FinalAnswerTool
+import os
+import litellm
+
+# Initialize the model
+model = LiteLLMModel(
+    model_id="anthropic/sonnet-3.5-sft-instruct",
+    provider="anthropic",
+    provider_kwargs={
+        "api_key": os.environ.get("ANTHROPIC_API_KEY"),
+    },
+)
+
+# Define a tool to get user input
+@tool
+def get_user_input(prompt: str) -> str:
+    return input(prompt)
+
+# Define a tool to write the final output to a file
+@tool
+def write_to_file(code: str, filename: str) -> str:
+    with open(filename, "w") as f:
+        f.write(code)
+    return f"Code written to {filename}"
+
+# Create the agent
+agent = CodeAgent(
+    tools=[UserInputTool(), FinalAnswerTool(), get_user_input, write_to_file],
+    model=model,
+    additional_authorized_imports=["os"],
+    verbosity_level=2
+)
+
+def main():
+    parser = argparse.ArgumentParser(description="Coding Agent CLI")
+    parser.add_argument("--output", type=str, default=None, help="Output file name")
+    args = parser.parse_args()
+
+    # Prompt the user for instructions
+    task = input("Enter your coding instructions: ")
+
+    # Run the agent
+    result = agent.run(task)
+
+    # Get the output file name from the user if not provided
+    if not args.output:
+        output_file = input("Enter the output file name: ")
+    else:
+        output_file = args.output
+
+    # Write the final output to a file
+    agent.run(f"write_to_file('{result}', '{output_file}')")
+
+    print(f"Final output written to {output_file}")
+
+if __name__ == "__main__":
+    main()
