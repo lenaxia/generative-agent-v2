@@ -65,7 +65,7 @@ When writing code:
 3. After storing the code in the variable, use the write_to_file function to save it to disk
 
 Example format:
-```python
+
 # Store the complete solution in a variable
 code_solution = '''
 def hello_world():
@@ -77,7 +77,6 @@ if __name__ == "__main__":
 
 # Write the solution to a file
 write_to_file(code_solution, "hello_world.py")
-```
 
 Follow this format for ALL coding tasks. Always include proper documentation, error handling, and follow best practices.
 """
