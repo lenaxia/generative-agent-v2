@@ -86,8 +86,8 @@ Follow this format for ALL coding tasks. Always include proper documentation, er
 agent = CodeAgent(
     tools=[UserInputTool(), FinalAnswerTool(), get_user_input, write_to_file],
     model=model,
-    # Using memory_system_prompt instead of system_prompt based on the error
-    memory_system_prompt=custom_system_prompt,
+    # Changed from memory_system_prompt to system_prompt
+    system_prompt=custom_system_prompt,
     additional_authorized_imports=[
         # Already authorized imports
         'statistics', 'time', 'os', 're', 'itertools', 'random', 'queue', 'math', 
