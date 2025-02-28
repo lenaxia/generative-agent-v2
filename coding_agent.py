@@ -81,15 +81,10 @@ write_to_file(code_solution, "hello_world.py")
 Follow this format for ALL coding tasks. Always include proper documentation, error handling, and follow best practices.
 """
 
-# Set the system prompt on the model if it has that attribute
-if hasattr(model, 'system_prompt'):
-    model.system_prompt = custom_system_prompt
-
 # Create the agent
 agent = CodeAgent(
     tools=[UserInputTool(), FinalAnswerTool(), get_user_input, write_to_file],
     model=model,
-    # Removed system_prompt parameter
     additional_authorized_imports=[
         # Already authorized imports
         'statistics', 'time', 'os', 're', 'itertools', 'random', 'queue', 'math', 
@@ -110,9 +105,12 @@ def main():
 
     # Prompt the user for instructions
     task = input("Enter your coding instructions: ")
+    
+    # Append the custom system prompt to the user task
+    task_with_prompt = f"{custom_system_prompt}\n\nTask: {task}"
 
-    # Run the agent
-    result = agent.run(task)
+    # Run the agent with the combined prompt
+    result = agent.run(task_with_prompt)
 
     # Get the output file name from the user if not provided
     if not args.output:
