@@ -3,12 +3,14 @@ from smolagents import CodeAgent, LiteLLMModel, UserInputTool, FinalAnswerTool, 
 import os
 import litellm
 
-# Initialize the model
+# Initialize the model with AWS Bedrock
 model = LiteLLMModel(
-    model_id="anthropic/sonnet-3.5-sft-instruct",
-    provider="anthropic",
+    model_id="anthropic.claude-3-sonnet-20240229-v1:0",  # AWS Bedrock model ID for Claude Sonnet 3.5
+    provider="bedrock",
     provider_kwargs={
-        "api_key": os.environ.get("ANTHROPIC_API_KEY"),
+        "aws_access_key_id": os.environ.get("AWS_ACCESS_KEY_ID"),
+        "aws_secret_access_key": os.environ.get("AWS_SECRET_ACCESS_KEY"),
+        "aws_region_name": os.environ.get("AWS_REGION", "us-east-1"),
     },
 )
 
